@@ -208,14 +208,16 @@ function dtoOrder(o: OrderDTO): Order {
     mobile: o.mobile,
     email: o.email,
     address: o.address,
-    items: o.items.map((i) => ({
-      productId: i.productId,
-      name: i.name,
-      price: i.price,
-      quantity: i.quantity,
-      variant: i.variant || undefined,
-      image: i.image || '',
-    })),
+    items: Array.isArray(o.items)
+      ? o.items.map((i) => ({
+          productId: i.productId,
+          name: i.name,
+          price: i.price,
+          quantity: i.quantity,
+          variant: i.variant || undefined,
+          image: i.image || '',
+        }))
+      : [],
     subtotal: o.subtotal,
     discount: o.discount,
     couponCode: o.couponCode || undefined,
@@ -272,6 +274,9 @@ function emptyState(): StoreState {
 export function useStore() {
   const [state, setState] = useState<StoreState>(emptyState);
   const [loading, setLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [userError, setUserError] = useState<string | null>(null);
+  const [adminError, setAdminError] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<UserDTO | null>(null);
   const [dbCartRows, setDbCartRows] = useState<CartItemDTO[]>([]);
@@ -296,22 +301,45 @@ export function useStore() {
 
   // Load public catalog & settings from real PostgreSQL backend
   const refreshCatalog = useCallback(async () => {
+    setCatalogError(null);
     try {
       const [boot, prodRes] = await Promise.all([api.bootstrap(), api.products({ limit: 100 })]);
-      setIntegrations(boot.integrations);
+
+      if (!boot || typeof boot !== 'object' || !Array.isArray(boot.categories)) {
+        throw new Error('Invalid storefront bootstrap payload from API server.');
+      }
+      if (!prodRes || typeof prodRes !== 'object' || !Array.isArray(prodRes.products)) {
+        throw new Error('Invalid products payload from API server.');
+      }
+
+      const categories = boot.categories.map(dtoCategory);
+      const brands = Array.isArray(boot.brands) ? boot.brands.map(dtoBrand) : [];
+      const banners = Array.isArray(boot.banners) ? boot.banners.map(dtoBanner) : [];
+      const products = prodRes.products.map(dtoProduct);
+      const settings = boot.settings && typeof boot.settings === 'object' ? boot.settings : undefined;
+
+      if (boot.integrations && typeof boot.integrations === 'object') {
+        setIntegrations(boot.integrations);
+      }
+
       setState((prev) => ({
         ...prev,
-        categories: boot.categories.map(dtoCategory),
-        brands: boot.brands.map(dtoBrand),
-        banners: boot.banners.map(dtoBanner),
+        categories,
+        brands,
+        banners,
         coupons: [],
-        products: prodRes.products.map(dtoProduct),
-        brand: { ...DEFAULT_BRAND, ...(boot.settings.brand as Partial<BrandSettings>) },
-        homepage: { ...DEFAULT_HOMEPAGE, ...(boot.settings.homepage as Partial<HomepageSettings>) },
-        website: { ...DEFAULT_WEBSITE, ...(boot.settings.website as Partial<WebsiteSettings>) },
+        products,
+        brand: { ...DEFAULT_BRAND, ...((settings?.brand as Partial<BrandSettings>) || {}) },
+        homepage: { ...DEFAULT_HOMEPAGE, ...((settings?.homepage as Partial<HomepageSettings>) || {}) },
+        website: { ...DEFAULT_WEBSITE, ...((settings?.website as Partial<WebsiteSettings>) || {}) },
       }));
     } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Unable to load live storefront data from the server.';
       console.error('Failed to bootstrap storefront:', err);
+      setCatalogError(message);
     } finally {
       setLoading(false);
     }
@@ -344,16 +372,23 @@ export function useStore() {
         api.getNotifications(),
       ]);
 
-      setDbCartRows(cartRes.items);
-      setWishlists(wlRes.wishlists);
-      setNotifications(notifRes.notifications);
+      const cartItems = Array.isArray(cartRes?.items) ? cartRes.items : [];
+      const wishlistRows = Array.isArray(wlRes?.wishlists) ? wlRes.wishlists : [];
+      const orderRows = Array.isArray(ordRes?.orders) ? ordRes.orders : [];
+      const complaintRows = Array.isArray(cmpRes?.complaints) ? cmpRes.complaints : [];
+      const notifRows = Array.isArray(notifRes?.notifications) ? notifRes.notifications : [];
+      const addressRows = Array.isArray(me?.addresses) ? me.addresses : [];
 
-      const activeCart: CartItem[] = cartRes.items
+      setDbCartRows(cartItems);
+      setWishlists(wishlistRows);
+      setNotifications(notifRows);
+
+      const activeCart: CartItem[] = cartItems
         .filter((i) => !i.savedForLater)
         .map((i) => ({ productId: i.productId, quantity: i.quantity, variant: i.variant || undefined }));
 
       const allWishIds = Array.from(
-        new Set(wlRes.wishlists.flatMap((l) => l.items.map((it) => it.productId)))
+        new Set(wishlistRows.flatMap((l) => (Array.isArray(l?.items) ? l.items : []).map((it) => it.productId)))
       );
 
       const customerObj: Customer = {
@@ -361,10 +396,10 @@ export function useStore() {
         name: me.user.name,
         email: me.user.email,
         mobile: me.user.phone || '',
-        city: me.addresses[0]?.city || '',
-        state: me.addresses[0]?.state || '',
+        city: addressRows[0]?.city || '',
+        state: addressRows[0]?.state || '',
         joinedAt: String(me.user.createdAt).slice(0, 10),
-        addresses: me.addresses.map((a) => ({
+        addresses: addressRows.map((a) => ({
           id: String(a.id),
           label: a.label,
           name: a.name,
@@ -378,7 +413,7 @@ export function useStore() {
         })),
       };
 
-      const mappedReturns: ReturnRequest[] = cmpRes.complaints.map((c) => ({
+      const mappedReturns: ReturnRequest[] = complaintRows.map((c) => ({
         id: c.id,
         orderId: c.orderId,
         customerId: String(c.userId),
@@ -397,7 +432,7 @@ export function useStore() {
         ...prev,
         cart: activeCart,
         wishlist: allWishIds,
-        orders: ordRes.orders.map(dtoOrder),
+        orders: orderRows.map(dtoOrder),
         returns: mappedReturns,
         session: {
           customer: customerObj,
@@ -405,25 +440,46 @@ export function useStore() {
           adminEmail: me.user.role === 'super_admin' ? me.user.email : undefined,
         },
       }));
+      setUserError(null);
       return me.user;
     } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to sync authenticated user data.';
       console.error('Failed to sync authenticated user data:', err);
+      setUserError(message);
       return null;
     }
   }, []);
 
   // Load full Super Admin overview from protected PostgreSQL endpoint
   const refreshAdminOverview = useCallback(async () => {
+    setAdminError(null);
     try {
       const data = await api.adminOverview();
-      setIntegrations(data.integrations);
+      if (!data || typeof data !== 'object' || !Array.isArray(data.products)) {
+        throw new Error('Invalid admin overview response from API server.');
+      }
+      const customerRows = Array.isArray(data.customers) ? data.customers : [];
+      const categoryRows = Array.isArray(data.categories) ? data.categories : [];
+      const brandRows = Array.isArray(data.brands) ? data.brands : [];
+      const orderRows = Array.isArray(data.orders) ? data.orders : [];
+      const complaintRows = Array.isArray(data.complaints) ? data.complaints : [];
+      const ticketRows = Array.isArray(data.tickets) ? data.tickets : [];
+      const reviewRows = Array.isArray(data.reviews) ? data.reviews : [];
+      const questionRows = Array.isArray(data.questions) ? data.questions : [];
+      const supplierRows = Array.isArray(data.suppliers) ? data.suppliers : [];
+      const bannerRows = Array.isArray(data.banners) ? data.banners : [];
+
+      if (data.integrations && typeof data.integrations === 'object') {
+        setIntegrations(data.integrations);
+      }
       setState((prev) => ({
         ...prev,
         products: data.products.map(dtoProduct),
-        categories: data.categories.map(dtoCategory),
-        brands: data.brands.map(dtoBrand),
-        orders: data.orders.map(dtoOrder),
-        customers: data.customers.map((u) => ({
+        categories: categoryRows.map(dtoCategory),
+        brands: brandRows.map(dtoBrand),
+        orders: orderRows.map(dtoOrder),
+        customers: customerRows.map((u) => ({
           id: String(u.id),
           name: u.name,
           email: u.email,
@@ -434,11 +490,11 @@ export function useStore() {
           addresses: [],
           status: u.status,
         })),
-        returns: data.complaints.map((c) => ({
+        returns: complaintRows.map((c) => ({
           id: c.id,
           orderId: c.orderId,
           customerId: String(c.userId),
-          customerName: data.customers.find((u) => u.id === c.userId)?.name || 'Customer',
+          customerName: customerRows.find((u) => u.id === c.userId)?.name || 'Customer',
           productName: c.reason,
           type: 'Refund',
           reason: c.details,
@@ -448,7 +504,7 @@ export function useStore() {
             : 'Requested') as ReturnRequest['status'],
           createdAt: String(c.createdAt).slice(0, 10),
         })),
-        tickets: data.tickets.map((t) => ({
+        tickets: ticketRows.map((t) => ({
           id: t.id,
           name: t.name,
           email: t.email,
@@ -464,7 +520,7 @@ export function useStore() {
                 : 'Open',
           createdAt: String(t.createdAt).slice(0, 10),
         })),
-        reviews: data.reviews.map((r) => ({
+        reviews: reviewRows.map((r) => ({
           id: String(r.id),
           productId: r.productId,
           customerName: r.customerName,
@@ -477,7 +533,7 @@ export function useStore() {
           date: String(r.createdAt).slice(0, 10),
           status: r.status,
         })),
-        questions: data.questions.map((q) => ({
+        questions: questionRows.map((q) => ({
           id: String(q.id),
           productId: q.productId,
           customerName: q.customerName,
@@ -486,12 +542,15 @@ export function useStore() {
           answeredBy: q.answeredBy || '',
           date: String(q.createdAt).slice(0, 10),
         })),
-        suppliers: data.suppliers.map(dtoSupplier),
-        banners: data.banners.map(dtoBanner),
+        suppliers: supplierRows.map(dtoSupplier),
+        banners: bannerRows.map(dtoBanner),
         coupons: [],
       }));
     } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to load admin overview from server.';
       console.error('Failed to load admin overview:', err);
+      setAdminError(message);
     }
   }, []);
 
@@ -1015,6 +1074,9 @@ export function useStore() {
   return {
     state,
     loading,
+    catalogError,
+    userError,
+    adminError,
     authReady,
     authUser,
     integrations,

@@ -3,7 +3,9 @@ import {
   Loader2,
   Mic,
   MicOff,
+  RotateCcw,
   Send,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   X,
@@ -61,9 +63,26 @@ function getSpeechRecognitionCtor(): (new () => BrowserSpeechRecognition) | null
 }
 
 const STARTER_PROMPTS = [
-  'I want a black casual outfit under ₹1500',
-  'Show best in-stock products right now',
-  'Find top-rated gift ideas under ₹2000',
+  'Best in-stock products right now',
+  'Show trending deals under ₹999',
+  'Gift ideas under ₹2000',
+  'Black casual outfit under ₹1500',
+  'New arrivals on VYRAAN',
+  'How do I pay with UPI QR or COD?',
+  'Free shipping & delivery charges',
+  'Return & replacement policy',
+  'How can I track my order?',
+  'Aaj ka sabse accha product dikhao',
+];
+
+const QUICK_STRIP_PROMPTS = [
+  'Best sellers',
+  'Under ₹999',
+  'UPI & COD',
+  'Shipping fee',
+  'Return policy',
+  'Track order',
+  'New arrivals',
 ];
 
 export function AiShopperWidget({
@@ -85,7 +104,7 @@ export function AiShopperWidget({
   const scrollToEnd = () => {
     window.setTimeout(() => {
       endRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 60);
+    }, 40);
   };
 
   const askAssistant = async (rawQuery: string) => {
@@ -128,7 +147,7 @@ export function AiShopperWidget({
           text:
             err instanceof Error
               ? err.message
-              : 'VYRAAN AI Personal Shopper is unavailable right now.',
+              : 'VYRAAN AI assistant is unavailable right now.',
           error: true,
         },
       ]);
@@ -141,6 +160,13 @@ export function AiShopperWidget({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     void askAssistant(input);
+  };
+
+  const handleResetChat = () => {
+    if (loading) return;
+    setMessages([]);
+    setInput('');
+    setVoiceNotice('');
   };
 
   const toggleVoice = () => {
@@ -160,10 +186,10 @@ export function AiShopperWidget({
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       rec.onresult = (ev) => {
-        const transcript = ev.results?.[0]?.[0]?.transcript || '';
-        if (transcript.trim()) {
-          setInput(transcript.trim());
+        const transcript = (ev.results?.[0]?.[0]?.transcript || '').trim();
+        if (transcript) {
           setVoiceNotice('');
+          void askAssistant(transcript);
         }
       };
       rec.onerror = () => {
@@ -172,7 +198,7 @@ export function AiShopperWidget({
       };
       rec.onend = () => setListening(false);
       recognitionRef.current = rec;
-      setVoiceNotice('Listening...');
+      setVoiceNotice('Listening... speak now');
       setListening(true);
       rec.start();
     } catch {
@@ -185,33 +211,46 @@ export function AiShopperWidget({
     <div className="fixed bottom-36 right-4 z-40 lg:bottom-22 lg:right-6">
       {open && (
         <div
-          className="mb-3 flex h-[520px] max-h-[calc(100vh-12rem)] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-[#DCE4F0] bg-white shadow-[0_28px_70px_-20px_rgba(11,18,33,0.45)] animate-modal-pop"
+          className="mb-3 flex h-[540px] max-h-[calc(100vh-11.5rem)] w-[370px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-[#DCE4F0] bg-white shadow-[0_28px_70px_-20px_rgba(11,18,33,0.45)] animate-modal-pop"
           role="dialog"
           aria-label="VYRAAN AI Personal Shopper"
         >
           {/* Header */}
-          <div className="flex items-start justify-between bg-[#0B1221] px-5 py-4 text-white">
+          <div className="flex items-start justify-between bg-[#0B1221] px-5 py-3.5 text-white">
             <div className="flex items-start gap-2.5">
               <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2563FF] to-[#00C8FF]">
                 <Sparkles className="h-4 w-4 text-white" />
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#00C8FF]">
-                  Live Inventory Assistant
+                  Instant VYRAAN Assistant
                 </p>
                 <h3 className="font-display text-base font-bold leading-tight">
-                  VYRAAN Personal Shopper
+                  Ask VYRAAN AI
                 </h3>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close AI Personal Shopper"
-              className="rounded-full p-1 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleResetChat}
+                  aria-label="Start new chat"
+                  title="New chat"
+                  className="rounded-full p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close AI Personal Shopper"
+                className="rounded-full p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {/* Messages */}
@@ -219,20 +258,24 @@ export function AiShopperWidget({
             {messages.length === 0 ? (
               <div className="space-y-3">
                 <div className="rounded-2xl border border-[#E6ECF5] bg-white p-3.5 text-xs leading-relaxed text-[#475569]">
-                  Tell me what you need — style, color, occasion, or budget. I search{' '}
-                  <strong className="text-[#101828]">actual live VYRAAN products</strong> and check
-                  real stock availability before suggesting matches.
+                  Ask anything about <strong className="text-[#101828]">VYRAAN</strong> in English or
+                  Hinglish — live products, prices, offers, UPI/COD, shipping, returns, or order
+                  tracking.
+                  <div className="mt-2 flex items-center gap-1.5 text-[10.5px] font-medium text-emerald-700">
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                    <span>Private &amp; safe — answers only from public VYRAAN info.</span>
+                  </div>
                 </div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">
                   Try Asking
                 </p>
-                <div className="space-y-2">
+                <div className="grid grid-cols-1 gap-1.5">
                   {STARTER_PROMPTS.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
                       onClick={() => void askAssistant(prompt)}
-                      className="block w-full rounded-xl border border-[#DCE4F0] bg-white px-3.5 py-2.5 text-left text-xs font-medium text-[#101828] transition-colors hover:border-[#2563FF] hover:text-[#2563FF]"
+                      className="block w-full rounded-xl border border-[#DCE4F0] bg-white px-3 py-2 text-left text-xs font-medium text-[#101828] transition-colors hover:border-[#2563FF] hover:bg-[#F5F9FF] hover:text-[#2563FF]"
                     >
                       &ldquo;{prompt}&rdquo;
                     </button>
@@ -352,11 +395,28 @@ export function AiShopperWidget({
             {loading && (
               <div className="inline-flex items-center gap-2 rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2 text-xs text-[#475569]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2563FF]" />
-                Checking live VYRAAN inventory...
+                Searching VYRAAN...
               </div>
             )}
             <div ref={endRef} />
           </div>
+
+          {/* Always-accessible quick prompts strip during chat */}
+          {messages.length > 0 && (
+            <div className="flex gap-1.5 overflow-x-auto border-t border-[#EEF2F8] bg-[#F8FAFD] px-3 py-2 no-scrollbar">
+              {QUICK_STRIP_PROMPTS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void askAssistant(q)}
+                  className="shrink-0 rounded-full border border-[#DCE4F0] bg-white px-2.5 py-1 text-[10.5px] font-semibold text-[#475569] transition-colors hover:border-[#2563FF] hover:text-[#2563FF] disabled:opacity-50"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Input */}
           <form onSubmit={handleSubmit} className="border-t border-[#E6ECF5] bg-white p-3">
@@ -380,7 +440,7 @@ export function AiShopperWidget({
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask for products, budget, style..."
+                placeholder="Ask anything about VYRAAN..."
                 className="h-9 flex-1 rounded-xl border border-[#DCE4F0] bg-[#F5F8FC] px-3 text-xs text-[#101828] focus:border-[#2563FF] focus:bg-white focus:outline-none"
               />
               <button
@@ -403,7 +463,7 @@ export function AiShopperWidget({
         className="flex h-12 items-center gap-2 rounded-full bg-[#0B1221] px-4 text-xs font-bold text-white shadow-[0_14px_30px_-8px_rgba(11,18,33,0.65)] transition-transform duration-200 hover:scale-105 hover:bg-[#1E293B]"
       >
         <Sparkles className="h-4 w-4 text-[#00C8FF]" />
-        <span className="hidden sm:inline">Ask AI</span>
+        <span>Ask AI</span>
       </button>
     </div>
   );

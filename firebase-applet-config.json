@@ -3,6 +3,7 @@
   "appId": "1:1023305538835:web:4500d694d5cfccbb498ee6",
   "apiKey": "AIzaSyCX6U3YTa4sIUVGsNLzths1Zg_w91fqats",
   "authDomain": "just-studio-rtpdm.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-vyraan-c6ee75ab-218e-46f3-8edd-53f60e334401",
   "storageBucket": "just-studio-rtpdm.firebasestorage.app",
   "messagingSenderId": "1023305538835",
   "measurementId": "",

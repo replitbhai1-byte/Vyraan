@@ -295,6 +295,18 @@ export default function App() {
 
     return (
       <MotionConfig reducedMotion="user">
+        {store.adminError && (
+          <div className="bg-rose-600 px-4 py-2 text-center text-xs font-medium text-white flex flex-wrap items-center justify-center gap-3">
+            <span>Admin data error: {store.adminError}</span>
+            <button
+              type="button"
+              onClick={() => void store.refreshAdminOverview()}
+              className="rounded-md bg-white/20 px-2.5 py-1 text-[11px] font-bold hover:bg-white/30"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         <AdminLayout
           section={route.section ?? 'overview'}
           brand={state.brand}
@@ -386,7 +398,37 @@ export default function App() {
           onOpenCartDrawer={() => setCartDrawerOpen(true)}
         />
 
+        {store.catalogError && (
+          <div
+            role="alert"
+            className="border-b border-rose-200 bg-rose-50 px-4 py-3 text-center text-xs text-rose-900"
+          >
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-3">
+              <span>
+                <strong>Connection Error:</strong> {store.catalogError}
+              </span>
+              <button
+                type="button"
+                onClick={() => void store.refreshCatalog()}
+                className="rounded-md bg-rose-700 px-3 py-1 text-[11px] font-semibold text-white hover:bg-rose-800"
+              >
+                Retry Connection
+              </button>
+            </div>
+          </div>
+        )}
+
         <main className="flex-1">
+          {store.loading && state.products.length === 0 && !store.catalogError ? (
+            <div className="flex min-h-[45vh] items-center justify-center px-4">
+              <div className="text-center space-y-3">
+                <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#2563FF] border-t-transparent" />
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
+                  Loading live VYRAAN catalog...
+                </p>
+              </div>
+            </div>
+          ) : null}
           <AnimatePresence mode="wait">
             <motion.div
               key={routeKey}

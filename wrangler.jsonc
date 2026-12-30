@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vyraan-storefront",
+  "main": "worker.ts",
+  "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*",
+      "/api",
+      "/media/*",
+      "/admin",
+      "/admin/*",
+      "/vyraan-control",
+      "/vyraan-control/*",
+      "/robots.txt",
+      "/sitemap.xml"
+    ]
+  }
+}

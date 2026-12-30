@@ -94,6 +94,30 @@ app.use((_req, res, next) => {
   next();
 });
 
+// Optional explicit CORS allowlist for direct frontend -> backend deployments
+const allowedOrigins = (process.env['ALLOWED_ORIGINS'] || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+if (allowedOrigins.length > 0) {
+  app.use((req, res, next) => {
+    const reqOrigin = String(req.headers.origin || '').replace(/\/+$/, '');
+    if (reqOrigin && allowedOrigins.includes(reqOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    }
+    next();
+  });
+}
+
 // Helper: sanitize unexpected errors so SQL internals never leak
 function sendError(res: Response, status: number, message: string, err?: unknown) {
   if (err) {

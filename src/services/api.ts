@@ -612,10 +612,36 @@ export interface NotificationDTO {
 }
 
 async function parseJson<T>(res: Response): Promise<T> {
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
+  const contentType = res.headers.get('content-type') || 'unknown';
+  const raw = await res.text();
+  let data: unknown = undefined;
+
+  if (raw.trim().length > 0) {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      const preview = raw.replace(/\s+/g, ' ').trim().slice(0, 140);
+      if (!res.ok) {
+        throw new Error(
+          `Request failed (HTTP ${res.status}): expected JSON but received ${contentType}${preview ? ` — ${preview}` : ''}`
+        );
+      }
+      throw new Error(
+        `Invalid JSON response from server (HTTP ${res.status}, content-type: ${contentType}). If hosted on Cloudflare Pages/Workers, ensure /api/* routes are proxied to your Node.js backend.`
+      );
+    }
+  } else if (res.ok) {
+    throw new Error(`Empty response from server (HTTP ${res.status}).`);
   }
+
+  if (!res.ok) {
+    const errMsg =
+      data && typeof data === 'object' && 'error' in data && typeof (data as { error?: unknown }).error === 'string'
+        ? (data as { error: string }).error
+        : `Request failed (HTTP ${res.status})`;
+    throw new Error(errMsg);
+  }
+
   return data as T;
 }
 

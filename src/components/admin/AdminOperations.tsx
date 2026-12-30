@@ -1,4 +1,4 @@
-import { CheckCircle2, Eye, Loader2, MessageSquare, Send, Trash2, Truck, X } from 'lucide-react';
+import { Calendar, CheckCircle2, Eye, Loader2, MessageSquare, Send, Trash2, Truck, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatINR } from '../../data/seed';
 import { api } from '../../services/api';
@@ -22,6 +22,28 @@ const PAYMENT_STATUSES: ('Pending' | 'Paid' | 'Failed' | 'Refunded')[] = [
   'Refunded',
 ];
 
+type DatePreset = 'all' | 'today' | 'yesterday' | 'last7' | 'last30' | 'custom';
+
+function toLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getOrderLocalDateKey(createdAt: string): string {
+  if (!createdAt) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(createdAt.trim())) return createdAt.trim();
+  const parsed = new Date(createdAt);
+  if (Number.isNaN(parsed.getTime())) return createdAt.slice(0, 10);
+  return toLocalDateKey(parsed);
+}
+
+function shiftDaysKey(base: Date, deltaDays: number): string {
+  const copy = new Date(base.getFullYear(), base.getMonth(), base.getDate() + deltaDays);
+  return toLocalDateKey(copy);
+}
+
 /* ==================== ORDERS ADMIN ==================== */
 export function AdminOrders({
   orders,
@@ -42,15 +64,87 @@ export function AdminOrders({
   onNotify: (msg: string) => void;
 }) {
   const [filter, setFilter] = useState<string>('All');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [customFrom, setCustomFrom] = useState<string>('');
+  const [customTo, setCustomTo] = useState<string>('');
   const [inspecting, setInspecting] = useState<Order | null>(null);
   const [savingPatch, setSavingPatch] = useState(false);
   const [dispatchingId, setDispatchingId] = useState<string | null>(null);
   const [dispatchError, setDispatchError] = useState<string | null>(null);
 
-  const filtered = useMemo(
-    () => (filter === 'All' ? orders : orders.filter((o) => o.status === filter)),
-    [orders, filter]
+  const now = new Date();
+  const todayKey = toLocalDateKey(now);
+  const yesterdayKey = shiftDaysKey(now, -1);
+  const last7StartKey = shiftDaysKey(now, -6);
+  const last30StartKey = shiftDaysKey(now, -29);
+
+  const dateCounts = useMemo(() => {
+    let today = 0;
+    let yesterday = 0;
+    let last7 = 0;
+    let last30 = 0;
+    for (const o of orders) {
+      const key = getOrderLocalDateKey(o.createdAt);
+      if (key === todayKey) today += 1;
+      if (key === yesterdayKey) yesterday += 1;
+      if (key >= last7StartKey && key <= todayKey) last7 += 1;
+      if (key >= last30StartKey && key <= todayKey) last30 += 1;
+    }
+    return { today, yesterday, last7, last30 };
+  }, [orders, todayKey, yesterdayKey, last7StartKey, last30StartKey]);
+
+  const filtered = useMemo(() => {
+    return orders.filter((o) => {
+      if (filter !== 'All' && o.status !== filter) return false;
+      const key = getOrderLocalDateKey(o.createdAt);
+      if (datePreset === 'today') return key === todayKey;
+      if (datePreset === 'yesterday') return key === yesterdayKey;
+      if (datePreset === 'last7') return key >= last7StartKey && key <= todayKey;
+      if (datePreset === 'last30') return key >= last30StartKey && key <= todayKey;
+      if (datePreset === 'custom') {
+        if (customFrom && key < customFrom) return false;
+        if (customTo && key > customTo) return false;
+        return true;
+      }
+      return true;
+    });
+  }, [orders, filter, datePreset, todayKey, yesterdayKey, last7StartKey, last30StartKey, customFrom, customTo]);
+
+  const filteredRevenue = useMemo(
+    () => filtered.filter((o) => o.status !== 'Cancelled').reduce((sum, o) => sum + o.total, 0),
+    [filtered]
   );
+
+  const activeRangeLabel = useMemo(() => {
+    if (datePreset === 'today') return `Today (${todayKey})`;
+    if (datePreset === 'yesterday') return `Yesterday (${yesterdayKey})`;
+    if (datePreset === 'last7') return `Last 7 Days (${last7StartKey} to ${todayKey})`;
+    if (datePreset === 'last30') return `Last 30 Days (${last30StartKey} to ${todayKey})`;
+    if (datePreset === 'custom') {
+      if (customFrom && customTo) return `${customFrom} to ${customTo}`;
+      if (customFrom) return `From ${customFrom}`;
+      if (customTo) return `Up to ${customTo}`;
+      return 'Custom Date Range';
+    }
+    return 'All Time';
+  }, [datePreset, todayKey, yesterdayKey, last7StartKey, last30StartKey, customFrom, customTo]);
+
+  const selectDatePreset = (preset: DatePreset) => {
+    setDatePreset(preset);
+    if (preset === 'custom' && !customFrom && !customTo) {
+      setCustomFrom(todayKey);
+      setCustomTo(todayKey);
+    }
+  };
+
+  const resetFilters = () => {
+    setFilter('All');
+    setDatePreset('all');
+    setCustomFrom('');
+    setCustomTo('');
+  };
+
+  const hasActiveFilter = filter !== 'All' || datePreset !== 'all';
 
   const handleSaveOrderDetails = async (ord: Order) => {
     setSavingPatch(true);
@@ -122,6 +216,100 @@ export function AdminOrders({
         </select>
       </div>
 
+      {/* Date Filter Bar */}
+      <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#667085] dark:text-zinc-400 mr-1">
+              <Calendar className="h-3.5 w-3.5 text-[#2563FF]" /> Date Filter:
+            </span>
+            {(
+              [
+                { id: 'all', label: `All (${orders.length})` },
+                { id: 'today', label: `Today (${dateCounts.today})` },
+                { id: 'yesterday', label: `Yesterday (${dateCounts.yesterday})` },
+                { id: 'last7', label: `Last 7 Days (${dateCounts.last7})` },
+                { id: 'last30', label: `Last 30 Days (${dateCounts.last30})` },
+                { id: 'custom', label: 'Date Range' },
+              ] as { id: DatePreset; label: string }[]
+            ).map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => selectDatePreset(btn.id)}
+                className={`h-8 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                  datePreset === btn.id
+                    ? 'bg-[#101828] dark:bg-[#2563FF] text-white'
+                    : 'border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-200 hover:border-[#2563FF]'
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="text-xs font-semibold text-[#2563FF] hover:underline"
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+
+        {datePreset === 'custom' && (
+          <div className="flex flex-wrap items-end gap-3 border-t border-[#E6ECF5] dark:border-zinc-800 pt-3">
+            <div>
+              <label
+                htmlFor="orders-from-date"
+                className="block text-[11px] font-medium text-[#667085] dark:text-zinc-400"
+              >
+                From Date
+              </label>
+              <input
+                id="orders-from-date"
+                type="date"
+                value={customFrom}
+                max={customTo || todayKey}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="mt-1 h-9 rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 px-3 text-xs text-[#101828] dark:text-zinc-100"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="orders-to-date"
+                className="block text-[11px] font-medium text-[#667085] dark:text-zinc-400"
+              >
+                To Date
+              </label>
+              <input
+                id="orders-to-date"
+                type="date"
+                value={customTo}
+                min={customFrom || undefined}
+                max={todayKey}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="mt-1 h-9 rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 px-3 text-xs text-[#101828] dark:text-zinc-100"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6ECF5] dark:border-zinc-800 pt-2.5 text-xs text-[#667085] dark:text-zinc-400">
+          <span>
+            Showing <strong className="text-[#101828] dark:text-zinc-100">{filtered.length}</strong>{' '}
+            {filtered.length === 1 ? 'order' : 'orders'} for{' '}
+            <strong className="text-[#101828] dark:text-zinc-100">{activeRangeLabel}</strong>
+            {filter !== 'All' ? ` · Status: ${filter}` : ''}
+          </span>
+          <span className="font-mono-tabular font-semibold text-[#101828] dark:text-zinc-100">
+            Total Revenue (excl. cancelled): {formatINR(filteredRevenue)}
+          </span>
+        </div>
+      </div>
+
       <div className="overflow-hidden rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -140,7 +328,8 @@ export function AdminOrders({
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-[#667085] dark:text-zinc-400">
-                    No orders match this status filter.
+                    No orders found for <strong className="text-[#101828] dark:text-zinc-200">{activeRangeLabel}</strong>
+                    {filter !== 'All' ? ` with status "${filter}"` : ''}.
                   </td>
                 </tr>
               ) : (
@@ -175,7 +364,12 @@ export function AdminOrders({
                       </span>
                     </td>
                     <td className="px-4 py-3 font-mono-tabular text-[#667085] dark:text-zinc-400">
-                      {ord.createdAt.slice(0, 10)}
+                      <p>{getOrderLocalDateKey(ord.createdAt)}</p>
+                      {ord.createdAt.length > 10 && !Number.isNaN(new Date(ord.createdAt).getTime()) && (
+                        <p className="text-[10px] text-[#98A2B3]">
+                          {new Date(ord.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right font-mono-tabular font-medium text-[#101828] dark:text-zinc-100">
                       {formatINR(ord.total)}
