@@ -1,0 +1,1068 @@
+import { onAuthStateChanged } from 'firebase/auth';
+import { useCallback, useEffect, useState } from 'react';
+import { auth, logOut, signInWithGoogle } from '../lib/firebase';
+import {
+  api,
+  type BannerDTO,
+  type BrandDTO,
+  type CartItemDTO,
+  type CategoryDTO,
+  type IntegrationFlags,
+  type NotificationDTO,
+  type OrderDTO,
+  type ProductDTO,
+  type SupplierDTO,
+  type UserDTO,
+  type WishlistDTO,
+} from '../services/api';
+import {
+  ArtworkKey,
+  Banner,
+  Brand,
+  BrandSettings,
+  CartItem,
+  Category,
+  Customer,
+  HomepageSettings,
+  Order,
+  OrderStatus,
+  PaymentMethod,
+  Product,
+  ProductQuestion,
+  ReturnRequest,
+  Review,
+  SavedAddress,
+  StoreState,
+  Supplier,
+  SupportTicket,
+  WebsiteSettings,
+} from '../types';
+
+const GUEST_CART_KEY = 'vyraan_guest_cart_v1';
+const RECENT_KEY = 'vyraan_recent_v1';
+
+const DEFAULT_BRAND: BrandSettings = {
+  name: 'VYRAAN',
+  tagline: 'Shop Smart. Live Better.',
+  logoUrl: '',
+  faviconUrl: '',
+  contactEmail: 'velaroux11@gmail.com',
+  contactPhone: '9934434820',
+  address: 'VYRAAN Luxury Commerce, India',
+  instagram: '',
+  facebook: '',
+  twitter: '',
+  youtube: '',
+};
+
+const DEFAULT_HOMEPAGE: HomepageSettings = {
+  announcementText: 'Free delivery above ₹999 · Transparent ₹10 platform fee · Pan-India dispatch',
+  showAnnouncement: true,
+  heroEyebrow: 'VYRAAN 2026 Collection',
+  heroHeading: 'Curated Essentials. Engineered for Daily Life.',
+  heroSubheading:
+    'Discover modern Indian fashion, precision GaN charging, wireless audio, and calm homeware with transparent pricing.',
+  heroCtaLabel: 'Explore Collection',
+  heroImage: '/src/assets/images/vyraan_hero_banner_1798386086823.jpg',
+  showCategories: true,
+  showTrending: true,
+  showBestSellers: true,
+  showNewArrivals: true,
+  showOffers: true,
+  showFeaturedCollections: true,
+  showWhyVyraan: true,
+  showNewsletter: true,
+};
+
+const DEFAULT_WEBSITE: WebsiteSettings = {
+  freeShippingThreshold: 999,
+  flatShippingFee: 79,
+  platformFeeEnabled: true,
+  platformFeeAmount: 10,
+  returnPolicyHeadline: 'Transparent Consumer Protection Policy',
+  returnPolicySummary:
+    'Change-of-mind returns are restricted on select hygiene and final-sale items. Under Indian consumer protection laws, defective, damaged, wrong, counterfeit, or materially misrepresented products remain eligible for inspection and full remedy.',
+  enableCOD: true,
+  showDemoBanner: false,
+  gstNote: 'All displayed prices are inclusive of applicable GST.',
+};
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function dtoCategory(c: CategoryDTO): Category {
+  return {
+    id: c.id,
+    name: c.name,
+    slug: c.slug,
+    description: c.description,
+    image: c.image,
+    subcategories: Array.isArray(c.subcategories) ? c.subcategories : [],
+    featured: true,
+  };
+}
+
+function dtoBrand(b: BrandDTO): Brand {
+  return {
+    id: b.id,
+    name: b.name,
+    slug: b.slug,
+    description: b.description,
+    logoUrl: b.logoUrl || '',
+    active: b.active,
+  };
+}
+
+function dtoProduct(p: ProductDTO): Product {
+  return {
+    id: p.id,
+    sku: p.sku,
+    name: p.name,
+    description: p.description,
+    categoryId: p.categoryId,
+    subcategory: p.subcategory,
+    mrp: p.mrp,
+    price: p.price,
+    stock: p.stock,
+    status: p.status === 'Published' ? 'Published' : 'Draft',
+    image: p.image,
+    gallery: Array.isArray(p.gallery) ? p.gallery : [],
+    videoUrl: p.videoUrl || '',
+    artworkKey: (p.artworkKey || undefined) as ArtworkKey | undefined,
+    featured: p.featured,
+    trending: p.trending,
+    bestSeller: p.bestSeller,
+    newArrival: p.newArrival,
+    variants: Array.isArray(p.variants) ? p.variants : [],
+    specs: Array.isArray(p.specs) ? p.specs : [],
+    rating: Number(p.rating || 0),
+    reviewCount: Number(p.reviewCount || 0),
+    brandId: p.brandId,
+    brandName: p.brandName,
+    brandSlug: p.brandSlug,
+    shortDescription: p.shortDescription || '',
+    highlights: Array.isArray(p.highlights) ? p.highlights : [],
+    keyFeatures: Array.isArray(p.keyFeatures) ? p.keyFeatures : [],
+    tags: Array.isArray(p.tags) ? p.tags : [],
+    keywords: Array.isArray(p.keywords) ? p.keywords : [],
+    model: p.model || '',
+    manufacturer: p.manufacturer || '',
+    countryOfOrigin: p.countryOfOrigin || '',
+    careInstructions: p.careInstructions || '',
+    packageContents: p.packageContents || '',
+    dimensions: p.dimensions || '',
+    weight: p.weight || '',
+    shippingInfo: p.shippingInfo || '',
+    sourceUrl: p.sourceUrl || '',
+    colors: Array.isArray(p.colors) ? p.colors : [],
+    sizes: Array.isArray(p.sizes) ? p.sizes : [],
+    material: p.material || '',
+    warrantyInfo: p.warrantyInfo || '',
+    priceDrop: Boolean(p.priceDrop),
+    clearance: Boolean(p.clearance),
+    createdAt: p.createdAt,
+  };
+}
+
+function dtoBanner(b: BannerDTO): Banner {
+  return {
+    id: b.id,
+    title: b.title,
+    subtitle: b.subtitle,
+    ctaLabel: b.ctaLabel,
+    targetCategory: b.targetCategory,
+    image: b.image,
+    active: b.active,
+    placement: b.placement === 'Mid Banner' ? 'Mid Banner' : 'Offer Split',
+  };
+}
+
+function dtoSupplier(s: SupplierDTO): Supplier {
+  return {
+    id: s.id,
+    name: s.name,
+    contact: [s.contactName, s.phone || s.email].filter(Boolean).join(' · '),
+    supplierProductId: s.city || 'India',
+    linkedProductId: '',
+    supplierCost: 0,
+    sellingPrice: 0,
+    deliveryTime: `${s.leadTimeDays} days`,
+    inventoryStatus: 'In Stock',
+    forwardingStatus: 'Manual',
+    trackingId: s.notes || '',
+    status: s.status,
+  };
+}
+
+function dtoOrder(o: OrderDTO): Order {
+  return {
+    id: o.id,
+    customerId: String(o.userId),
+    customerName: o.customerName,
+    mobile: o.mobile,
+    email: o.email,
+    address: o.address,
+    items: o.items.map((i) => ({
+      productId: i.productId,
+      name: i.name,
+      price: i.price,
+      quantity: i.quantity,
+      variant: i.variant || undefined,
+      image: i.image || '',
+    })),
+    subtotal: o.subtotal,
+    discount: o.discount,
+    couponCode: o.couponCode || undefined,
+    shipping: o.shipping,
+    platformFee: o.platformFee,
+    total: o.total,
+    policyAcknowledged: o.policyAcknowledged,
+    paymentMethod: o.paymentMethod,
+    paymentStatus: o.paymentStatus,
+    taxAmount: o.taxAmount,
+    razorpayOrderId: o.razorpayOrderId || undefined,
+    razorpayPaymentId: o.razorpayPaymentId || undefined,
+    upiRef: o.upiRef || undefined,
+    upiTxnId: o.upiTxnId || undefined,
+    legacyOrderId: o.legacyOrderId || undefined,
+    legacyPaymentId: o.legacyPaymentId || undefined,
+    status: o.status as OrderStatus,
+    trackingId: o.trackingId || undefined,
+    courier: o.courier || undefined,
+    estimatedDelivery: o.estimatedDelivery || undefined,
+    createdAt: o.createdAt,
+    note: o.note || undefined,
+  };
+}
+
+function emptyState(): StoreState {
+  return {
+    categories: [],
+    brands: [],
+    products: [],
+    orders: [],
+    customers: [],
+    returns: [],
+    tickets: [],
+    coupons: [],
+    reviews: [],
+    questions: [],
+    banners: [],
+    suppliers: [],
+    cart: readJson<CartItem[]>(GUEST_CART_KEY, []),
+    wishlist: [],
+    recentlyViewed: readJson<string[]>(RECENT_KEY, []),
+    brand: DEFAULT_BRAND,
+    homepage: DEFAULT_HOMEPAGE,
+    website: DEFAULT_WEBSITE,
+    session: {
+      customer: null,
+      isAdmin: false,
+      adminEmail: undefined,
+    },
+  };
+}
+
+export function useStore() {
+  const [state, setState] = useState<StoreState>(emptyState);
+  const [loading, setLoading] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<UserDTO | null>(null);
+  const [dbCartRows, setDbCartRows] = useState<CartItemDTO[]>([]);
+  const [wishlists, setWishlists] = useState<WishlistDTO[]>([]);
+  const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
+  const [integrations, setIntegrations] = useState<IntegrationFlags>({
+    googleAuthEnabled: true,
+    razorpayEnabled: false,
+    razorpayMode: 'unset',
+    razorpayKeyPrefix: '',
+    razorpayKeyMismatch: false,
+    razorpayWebhookConfigured: false,
+    smsOtpConfigured: false,
+    emailOtpConfigured: false,
+    shiprocketConfigured: false,
+  });
+
+  // Update browser title dynamically
+  useEffect(() => {
+    document.title = `${state.brand.name} — ${state.brand.tagline}`;
+  }, [state.brand.name, state.brand.tagline]);
+
+  // Load public catalog & settings from real PostgreSQL backend
+  const refreshCatalog = useCallback(async () => {
+    try {
+      const [boot, prodRes] = await Promise.all([api.bootstrap(), api.products({ limit: 100 })]);
+      setIntegrations(boot.integrations);
+      setState((prev) => ({
+        ...prev,
+        categories: boot.categories.map(dtoCategory),
+        brands: boot.brands.map(dtoBrand),
+        banners: boot.banners.map(dtoBanner),
+        coupons: [],
+        products: prodRes.products.map(dtoProduct),
+        brand: { ...DEFAULT_BRAND, ...(boot.settings.brand as Partial<BrandSettings>) },
+        homepage: { ...DEFAULT_HOMEPAGE, ...(boot.settings.homepage as Partial<HomepageSettings>) },
+        website: { ...DEFAULT_WEBSITE, ...(boot.settings.website as Partial<WebsiteSettings>) },
+      }));
+    } catch (err) {
+      console.error('Failed to bootstrap storefront:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshCatalog();
+  }, [refreshCatalog]);
+
+  // Load authenticated user's private records (cart, wishlists, orders, complaints, notifications)
+  const refreshUserData = useCallback(async () => {
+    try {
+      const me = await api.me();
+      setAuthUser(me.user);
+
+      // Merge any guest cart items into PostgreSQL
+      const guestCart = readJson<CartItem[]>(GUEST_CART_KEY, []);
+      if (guestCart.length > 0) {
+        await api.mergeCart(
+          guestCart.map((c) => ({ productId: c.productId, quantity: c.quantity, variant: c.variant || '' }))
+        );
+        localStorage.removeItem(GUEST_CART_KEY);
+      }
+
+      const [cartRes, wlRes, ordRes, cmpRes, notifRes] = await Promise.all([
+        api.getCart(),
+        api.getWishlists(),
+        api.getOrders(),
+        api.getComplaints(),
+        api.getNotifications(),
+      ]);
+
+      setDbCartRows(cartRes.items);
+      setWishlists(wlRes.wishlists);
+      setNotifications(notifRes.notifications);
+
+      const activeCart: CartItem[] = cartRes.items
+        .filter((i) => !i.savedForLater)
+        .map((i) => ({ productId: i.productId, quantity: i.quantity, variant: i.variant || undefined }));
+
+      const allWishIds = Array.from(
+        new Set(wlRes.wishlists.flatMap((l) => l.items.map((it) => it.productId)))
+      );
+
+      const customerObj: Customer = {
+        id: String(me.user.id),
+        name: me.user.name,
+        email: me.user.email,
+        mobile: me.user.phone || '',
+        city: me.addresses[0]?.city || '',
+        state: me.addresses[0]?.state || '',
+        joinedAt: String(me.user.createdAt).slice(0, 10),
+        addresses: me.addresses.map((a) => ({
+          id: String(a.id),
+          label: a.label,
+          name: a.name,
+          mobile: a.mobile,
+          email: a.email,
+          street: a.street,
+          city: a.city,
+          state: a.state,
+          pincode: a.pincode,
+          isDefault: a.isDefault,
+        })),
+      };
+
+      const mappedReturns: ReturnRequest[] = cmpRes.complaints.map((c) => ({
+        id: c.id,
+        orderId: c.orderId,
+        customerId: String(c.userId),
+        customerName: me.user.name,
+        productName: c.reason,
+        type: 'Refund',
+        reason: c.details,
+        amount: c.refundAmount,
+        status: (['Requested', 'Approved', 'Refunded', 'Rejected'].includes(c.status)
+          ? c.status
+          : 'Requested') as ReturnRequest['status'],
+        createdAt: String(c.createdAt).slice(0, 10),
+      }));
+
+      setState((prev) => ({
+        ...prev,
+        cart: activeCart,
+        wishlist: allWishIds,
+        orders: ordRes.orders.map(dtoOrder),
+        returns: mappedReturns,
+        session: {
+          customer: customerObj,
+          isAdmin: me.user.role === 'super_admin',
+          adminEmail: me.user.role === 'super_admin' ? me.user.email : undefined,
+        },
+      }));
+      return me.user;
+    } catch (err) {
+      console.error('Failed to sync authenticated user data:', err);
+      return null;
+    }
+  }, []);
+
+  // Load full Super Admin overview from protected PostgreSQL endpoint
+  const refreshAdminOverview = useCallback(async () => {
+    try {
+      const data = await api.adminOverview();
+      setIntegrations(data.integrations);
+      setState((prev) => ({
+        ...prev,
+        products: data.products.map(dtoProduct),
+        categories: data.categories.map(dtoCategory),
+        brands: data.brands.map(dtoBrand),
+        orders: data.orders.map(dtoOrder),
+        customers: data.customers.map((u) => ({
+          id: String(u.id),
+          name: u.name,
+          email: u.email,
+          mobile: u.phone || '',
+          city: '',
+          state: '',
+          joinedAt: String(u.createdAt).slice(0, 10),
+          addresses: [],
+          status: u.status,
+        })),
+        returns: data.complaints.map((c) => ({
+          id: c.id,
+          orderId: c.orderId,
+          customerId: String(c.userId),
+          customerName: data.customers.find((u) => u.id === c.userId)?.name || 'Customer',
+          productName: c.reason,
+          type: 'Refund',
+          reason: c.details,
+          amount: c.refundAmount,
+          status: (['Requested', 'Approved', 'Refunded', 'Rejected'].includes(c.status)
+            ? c.status
+            : 'Requested') as ReturnRequest['status'],
+          createdAt: String(c.createdAt).slice(0, 10),
+        })),
+        tickets: data.tickets.map((t) => ({
+          id: t.id,
+          name: t.name,
+          email: t.email,
+          topic: t.topic,
+          message: t.message,
+          orderId: t.orderId ?? null,
+          adminReply: t.adminReply || '',
+          status:
+            t.status === 'Resolved'
+              ? 'Resolved'
+              : t.status === 'In Progress'
+                ? 'In Progress'
+                : 'Open',
+          createdAt: String(t.createdAt).slice(0, 10),
+        })),
+        reviews: data.reviews.map((r) => ({
+          id: String(r.id),
+          productId: r.productId,
+          customerName: r.customerName,
+          rating: r.rating,
+          title: r.title || '',
+          comment: r.comment,
+          verifiedPurchase: Boolean(r.verifiedPurchase),
+          helpfulCount: Number(r.helpfulCount || 0),
+          adminReply: r.adminReply || '',
+          date: String(r.createdAt).slice(0, 10),
+          status: r.status,
+        })),
+        questions: data.questions.map((q) => ({
+          id: String(q.id),
+          productId: q.productId,
+          customerName: q.customerName,
+          question: q.question,
+          answer: q.answer || '',
+          answeredBy: q.answeredBy || '',
+          date: String(q.createdAt).slice(0, 10),
+        })),
+        suppliers: data.suppliers.map(dtoSupplier),
+        banners: data.banners.map(dtoBanner),
+        coupons: [],
+      }));
+    } catch (err) {
+      console.error('Failed to load admin overview:', err);
+    }
+  }, []);
+
+  // Listen to Firebase Auth state changes
+  useEffect(() => {
+    let lastSessionUid: string | null = null;
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
+        if (lastSessionUid !== fbUser.uid) {
+          lastSessionUid = fbUser.uid;
+          await api.createServerSession().catch(() => {});
+        }
+        await refreshUserData();
+      } else {
+        lastSessionUid = null;
+        setAuthUser(null);
+        setDbCartRows([]);
+        setWishlists([]);
+        setNotifications([]);
+        setState((prev) => ({
+          ...prev,
+          cart: readJson<CartItem[]>(GUEST_CART_KEY, []),
+          wishlist: [],
+          orders: [],
+          returns: [],
+          session: { customer: null, isAdmin: false, adminEmail: undefined },
+        }));
+      }
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, [refreshUserData]);
+
+  // Cart Actions (synced to PostgreSQL when signed in, guest localStorage otherwise)
+  const addToCart = useCallback(
+    (productId: string, quantity = 1, variant = '') => {
+      api.trackProductEvent(productId, 'cart_add');
+      if (authUser) {
+        void api.addCart(productId, quantity, variant).then(() => refreshUserData());
+        return;
+      }
+      setState((prev) => {
+        const existing = prev.cart.find(
+          (i) => i.productId === productId && (i.variant || '') === variant
+        );
+        const nextCart = existing
+          ? prev.cart.map((i) =>
+              i.productId === productId && (i.variant || '') === variant
+                ? { ...i, quantity: i.quantity + quantity }
+                : i
+            )
+          : [...prev.cart, { productId, quantity, variant: variant || undefined }];
+        localStorage.setItem(GUEST_CART_KEY, JSON.stringify(nextCart));
+        return { ...prev, cart: nextCart };
+      });
+    },
+    [authUser, refreshUserData]
+  );
+
+  const updateCartQty = useCallback(
+    (productId: string, quantity: number, variant = '') => {
+      if (authUser) {
+        const row = dbCartRows.find(
+          (r) => !r.savedForLater && r.productId === productId && (r.variant || '') === variant
+        );
+        if (row) {
+          void api.updateCart(row.id, quantity).then(() => refreshUserData());
+        }
+        return;
+      }
+      setState((prev) => {
+        const nextCart =
+          quantity <= 0
+            ? prev.cart.filter((i) => !(i.productId === productId && (i.variant || '') === variant))
+            : prev.cart.map((i) =>
+                i.productId === productId && (i.variant || '') === variant
+                  ? { ...i, quantity }
+                  : i
+              );
+        localStorage.setItem(GUEST_CART_KEY, JSON.stringify(nextCart));
+        return { ...prev, cart: nextCart };
+      });
+    },
+    [authUser, dbCartRows, refreshUserData]
+  );
+
+  const removeFromCart = useCallback(
+    (productId: string, variant = '') => {
+      if (authUser) {
+        const row = dbCartRows.find(
+          (r) => !r.savedForLater && r.productId === productId && (r.variant || '') === variant
+        );
+        if (row) {
+          void api.removeCart(row.id).then(() => refreshUserData());
+        }
+        return;
+      }
+      setState((prev) => {
+        const nextCart = prev.cart.filter(
+          (i) => !(i.productId === productId && (i.variant || '') === variant)
+        );
+        localStorage.setItem(GUEST_CART_KEY, JSON.stringify(nextCart));
+        return { ...prev, cart: nextCart };
+      });
+    },
+    [authUser, dbCartRows, refreshUserData]
+  );
+
+  const clearCart = useCallback(() => {
+    localStorage.removeItem(GUEST_CART_KEY);
+    setState((prev) => ({ ...prev, cart: [] }));
+  }, []);
+
+  const saveForLater = useCallback(
+    async (productId: string, variant = '', save = true) => {
+      if (!authUser) {
+        throw new Error('Sign in with Google to save items for later across devices.');
+      }
+      const row = dbCartRows.find(
+        (r) => r.savedForLater !== save && r.productId === productId && (r.variant || '') === variant
+      );
+      if (!row) return;
+      await api.saveForLater(row.id, save);
+      await refreshUserData();
+    },
+    [authUser, dbCartRows, refreshUserData]
+  );
+
+  const removeSavedItem = useCallback(
+    async (cartRowId: number) => {
+      if (!authUser) return;
+      await api.removeCart(cartRowId);
+      await refreshUserData();
+    },
+    [authUser, refreshUserData]
+  );
+
+  // Wishlist (PostgreSQL synced when signed in)
+  const toggleWishlist = useCallback(
+    (productId: string) => {
+      if (!authUser) {
+        setState((prev) => ({
+          ...prev,
+          wishlist: prev.wishlist.includes(productId)
+            ? prev.wishlist.filter((id) => id !== productId)
+            : [...prev.wishlist, productId],
+        }));
+        return;
+      }
+      const primaryList = wishlists[0];
+      if (!primaryList) return;
+      const exists = primaryList.items.some((i) => i.productId === productId);
+      const req = exists
+        ? api.removeWishlistItem(primaryList.id, productId)
+        : api.addWishlistItem(primaryList.id, productId);
+      void req.then(() => refreshUserData());
+    },
+    [authUser, wishlists, refreshUserData]
+  );
+
+  const markRecentlyViewed = useCallback((productId: string) => {
+    api.trackProductEvent(productId, 'view');
+    setState((prev) => {
+      const next = [productId, ...prev.recentlyViewed.filter((id) => id !== productId)].slice(0, 8);
+      try {
+        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage error
+      }
+      return { ...prev, recentlyViewed: next };
+    });
+  }, []);
+
+  // Real Order Checkout (PostgreSQL transaction)
+  const placeOrderAsync = useCallback(
+    async (payload: {
+      customerName: string;
+      mobile: string;
+      email: string;
+      street: string;
+      city: string;
+      state: string;
+      pincode: string;
+      paymentMethod: PaymentMethod;
+      policyAcknowledged: boolean;
+      note?: string;
+      idempotencyKey?: string;
+    }): Promise<Order> => {
+      if (!payload.policyAcknowledged) {
+        throw new Error('Please acknowledge the return and consumer protection policy before placing your order.');
+      }
+      if (payload.paymentMethod !== 'COD' && payload.paymentMethod !== 'UPI') {
+        throw new Error('Only Direct UPI QR and Cash on Delivery (COD) payments are supported for new orders.');
+      }
+      const res = await api.placeOrder({
+        ...payload,
+        paymentMethod: payload.paymentMethod,
+        policyAcknowledged: true,
+        idempotencyKey:
+          payload.idempotencyKey || `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        items: state.cart.map((c) => ({
+          productId: c.productId,
+          quantity: c.quantity,
+          variant: c.variant || '',
+        })),
+      });
+      await Promise.all([refreshCatalog(), refreshUserData()]);
+      return dtoOrder(res.order);
+    },
+    [state.cart, refreshCatalog, refreshUserData]
+  );
+
+  // Real Auth Actions (Google OAuth + HttpOnly server-side session cookie)
+  const loginWithGoogle = useCallback(async (): Promise<UserDTO | null> => {
+    await signInWithGoogle();
+    const sess = await api.createServerSession();
+    const user = await refreshUserData();
+    return user ?? sess.user;
+  }, [refreshUserData]);
+
+  const logoutAccount = useCallback(async () => {
+    await api.logoutServerSession().catch(() => {});
+    await logOut();
+  }, []);
+
+  const updateCustomerProfile = useCallback(
+    async (patch: { name: string; mobile: string; city: string; state: string }) => {
+      if (!authUser) return;
+      await api.updateMe({ name: patch.name, phone: patch.mobile });
+      await refreshUserData();
+    },
+    [authUser, refreshUserData]
+  );
+
+  const saveCustomerAddress = useCallback(
+    async (address: Omit<SavedAddress, 'id'> & { id?: string }) => {
+      if (!authUser) return;
+      await api.saveAddress({
+        label: address.label,
+        name: address.name,
+        mobile: address.mobile,
+        email: address.email,
+        street: address.street,
+        city: address.city,
+        state: address.state,
+        pincode: address.pincode,
+        isDefault: Boolean(address.isDefault),
+      });
+      await refreshUserData();
+    },
+    [authUser, refreshUserData]
+  );
+
+  const deleteCustomerAddress = useCallback(
+    async (addressId: string) => {
+      if (!authUser) return;
+      await api.deleteAddress(Number(addressId));
+      await refreshUserData();
+    },
+    [authUser, refreshUserData]
+  );
+
+  const requestReturn = useCallback(
+    async (payload: Omit<ReturnRequest, 'id' | 'status' | 'createdAt'>) => {
+      const validReasons = ['Defective', 'Damaged', 'Wrong Item', 'Counterfeit', 'Materially Different'];
+      const reason = validReasons.find((r) => payload.reason.toLowerCase().includes(r.toLowerCase())) || 'Defective';
+      await api.submitComplaint({
+        orderId: payload.orderId,
+        reason,
+        details: `${payload.reason} (${payload.productName})`.slice(0, 1000),
+      });
+      await refreshUserData();
+    },
+    [refreshUserData]
+  );
+
+  const submitSupportTicket = useCallback(
+    async (payload: { name: string; email: string; topic: string; message: string }): Promise<SupportTicket> => {
+      const res = await api.submitSupport(payload);
+      return {
+        id: res.ticket.id,
+        name: res.ticket.name,
+        email: res.ticket.email,
+        topic: res.ticket.topic,
+        message: res.ticket.message,
+        status: res.ticket.status === 'Resolved' ? 'Resolved' : 'Open',
+        createdAt: String(res.ticket.createdAt).slice(0, 10),
+      };
+    },
+    []
+  );
+
+  // Admin Mutations (All server-verified with Bearer token!)
+  const upsertProduct = useCallback(
+    (product: Product) => {
+      const isEdit = state.products.some((p) => p.id === product.id);
+      void api
+        .adminSaveProduct(
+          {
+            id: isEdit ? product.id : undefined,
+            name: product.name,
+            sku: product.sku,
+            description: product.description,
+            categoryId: product.categoryId,
+            brandId: product.brandId || null,
+            subcategory: product.subcategory,
+            mrp: product.mrp,
+            price: product.price,
+            stock: product.stock,
+            status: product.status,
+            image: product.image,
+            artworkKey: product.artworkKey,
+            featured: product.featured,
+            trending: product.trending,
+            bestSeller: product.bestSeller,
+            newArrival: product.newArrival,
+            variants: product.variants || [],
+            specs: product.specs || [],
+          },
+          isEdit
+        )
+        .then(() => refreshAdminOverview());
+    },
+    [state.products, refreshAdminOverview]
+  );
+
+  const deleteProduct = useCallback(
+    (productId: string) => {
+      void api.adminDeleteProduct(productId).then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const updateStock = useCallback(
+    (productId: string, stock: number) => {
+      void api.adminAdjustStock(productId, stock).then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const upsertCategory = useCallback(
+    (category: Category) => {
+      void api
+        .adminSaveCategory({
+          id: category.id,
+          name: category.name,
+          slug: category.slug,
+          description: category.description,
+          image: category.image,
+          subcategories: category.subcategories,
+          active: true,
+        })
+        .then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const deleteCategory = useCallback(
+    (categoryId: string) => {
+      void api.adminDeleteCategory(categoryId).then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const updateOrderStatus = useCallback(
+    (orderId: string, status: OrderStatus) => {
+      void api.adminUpdateOrder(orderId, { status }).then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const updateOrderTracking = useCallback(
+    (orderId: string, patch: { trackingId?: string; courier?: string }) => {
+      void api.adminUpdateOrder(orderId, patch).then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const updateReturnStatus = useCallback(
+    (returnId: string, status: ReturnRequest['status']) => {
+      void api.adminUpdateComplaint(returnId, status, 0).then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const addReview = useCallback(
+    (review: Omit<Review, 'id' | 'date' | 'status'>) => {
+      if (!authUser) return;
+      void api
+        .submitReview({
+          productId: review.productId,
+          rating: review.rating,
+          comment: review.comment,
+        })
+        .then(() => refreshCatalog());
+    },
+    [authUser, refreshCatalog]
+  );
+
+  const toggleReviewStatus = useCallback(
+    (reviewId: string) => {
+      const target = state.reviews.find((r) => r.id === reviewId);
+      if (!target) return;
+      const next = target.status === 'Approved' ? 'Hidden' : 'Approved';
+      void api.adminModerateReview(Number(reviewId), next).then(() => refreshAdminOverview());
+    },
+    [state.reviews, refreshAdminOverview]
+  );
+
+  const deleteReview = useCallback(
+    (reviewId: string) => {
+      void api.adminDeleteReview(Number(reviewId)).then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const addProductQuestion = useCallback(
+    (payload: { productId: string; customerName: string; question: string }) => {
+      void api.submitQuestion(payload);
+    },
+    []
+  );
+
+  const upsertBanner = useCallback(
+    (banner: Banner) => {
+      void api
+        .adminSaveBanner({
+          id: banner.id,
+          title: banner.title,
+          subtitle: banner.subtitle,
+          ctaLabel: banner.ctaLabel,
+          targetCategory: banner.targetCategory,
+          image: banner.image,
+          active: banner.active,
+          placement: banner.placement,
+        })
+        .then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const deleteBanner = useCallback(
+    (bannerId: string) => {
+      void api.adminDeleteBanner(bannerId).then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const upsertSupplier = useCallback(
+    (supplier: Supplier) => {
+      void api
+        .adminSaveSupplier({
+          id: supplier.id,
+          name: supplier.name,
+          contactName: supplier.contact,
+          city: supplier.supplierProductId,
+          notes: supplier.trackingId,
+          status: supplier.status,
+        })
+        .then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const deleteSupplier = useCallback(
+    (supplierId: string) => {
+      void api.adminDeleteSupplier(supplierId).then(() => refreshAdminOverview());
+    },
+    [refreshAdminOverview]
+  );
+
+  const updateHomepage = useCallback(
+    (patch: Partial<HomepageSettings>) => {
+      setState((prev) => {
+        const next = { ...prev.homepage, ...patch };
+        void api.adminSaveSetting('homepage', next as unknown as Record<string, unknown>);
+        return { ...prev, homepage: next };
+      });
+    },
+    []
+  );
+
+  const updateBrand = useCallback((patch: Partial<BrandSettings>) => {
+    setState((prev) => {
+      const next = { ...prev.brand, ...patch };
+      void api.adminSaveSetting('brand', next as unknown as Record<string, unknown>);
+      return { ...prev, brand: next };
+    });
+  }, []);
+
+  const updateWebsite = useCallback((patch: Partial<WebsiteSettings>) => {
+    setState((prev) => {
+      const next = { ...prev.website, ...patch };
+      void api.adminSaveSetting('website', next as unknown as Record<string, unknown>);
+      return { ...prev, website: next };
+    });
+  }, []);
+
+  const adminVerified = useCallback(
+    (user: UserDTO) => {
+      setAuthUser(user);
+      setState((prev) => ({
+        ...prev,
+        session: {
+          ...prev.session,
+          isAdmin: user.role === 'super_admin',
+          adminEmail: user.role === 'super_admin' ? user.email : undefined,
+        },
+      }));
+      void refreshAdminOverview();
+    },
+    [refreshAdminOverview]
+  );
+
+  const exportBackupJson = useCallback(() => {
+    void api.adminExportOrdersCsv();
+  }, []);
+
+  const savedForLaterRows = dbCartRows.filter((r) => r.savedForLater);
+
+  return {
+    state,
+    loading,
+    authReady,
+    authUser,
+    integrations,
+    wishlists,
+    notifications,
+    dbCartRows,
+    savedForLaterRows,
+    refreshCatalog,
+    refreshUserData,
+    refreshAdminOverview,
+    addToCart,
+    updateCartQty,
+    removeFromCart,
+    saveForLater,
+    removeSavedItem,
+    clearCart,
+    toggleWishlist,
+    markRecentlyViewed,
+    placeOrderAsync,
+    loginWithGoogle,
+    logoutAccount,
+    adminVerified,
+    updateCustomerProfile,
+    saveCustomerAddress,
+    deleteCustomerAddress,
+    requestReturn,
+    submitSupportTicket,
+    upsertProduct,
+    deleteProduct,
+    updateStock,
+    upsertCategory,
+    deleteCategory,
+    updateOrderStatus,
+    updateOrderTracking,
+    deleteOrder: (_id: string) => {},
+    updateReturnStatus,
+    addReview,
+    toggleReviewStatus,
+    deleteReview,
+    addProductQuestion,
+    upsertBanner,
+    deleteBanner,
+    upsertSupplier,
+    deleteSupplier,
+    updateHomepage,
+    updateBrand,
+    updateWebsite,
+    resetDemoData: refreshCatalog,
+    exportBackupJson,
+  };
+}

@@ -1,0 +1,6 @@
+{
+  "name": "VYRAAN",
+  "description": "VYRAAN — Shop Smart. Live Better. A premium Indian e-commerce platform with Direct UPI QR payments, AI personal shopping, multi-image product management, and full Super Admin operations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

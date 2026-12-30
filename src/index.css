@@ -1,0 +1,352 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Outfit", system-ui, -apple-system, sans-serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-brand: #2563ff;
+  --color-brand-dark: #1d4ed8;
+  --color-brand-cyan: #00c8ff;
+  --color-brand-soft: #eff6ff;
+  --color-navy: #101828;
+  --color-navy-deep: #0b1221;
+  --color-slate-muted: #667085;
+  --color-canvas: #ffffff;
+  --color-ice: #f5f8fc;
+  --color-surface: #ffffff;
+  --color-border-hair: #e6ecf5;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: var(--color-canvas);
+    color: var(--color-navy);
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  button, a, select, input, textarea {
+    outline-color: #2563ff;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+:root {
+  --ease-luxury: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Frosted glass nav utilities */
+.glass-nav {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+}
+
+.glass-light {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+.glass-dark {
+  background: rgba(16, 24, 40, 0.72);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* Subtle futuristic coordinate mesh for dark hero & banner surfaces */
+.futuristic-grid {
+  background-image:
+    linear-gradient(rgba(37, 99, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 255, 0.09) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.ice-grid {
+  background-image:
+    linear-gradient(rgba(16, 24, 40, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16, 24, 40, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Soft ambient float for hero visual accents */
+@keyframes vyraanFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+
+.animate-float-slow {
+  animation: vyraanFloat 7s ease-in-out infinite;
+}
+
+/* Page entrance */
+@keyframes vyraanFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-vyraan-in {
+  animation: vyraanFadeUp 420ms var(--ease-luxury) both;
+}
+
+/* Hero text reveal */
+@keyframes vyraanMaskReveal {
+  from {
+    opacity: 0;
+    transform: translateY(105%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-mask-line {
+  overflow: hidden;
+  display: block;
+}
+
+.hero-mask-inner {
+  display: block;
+  animation: vyraanMaskReveal 720ms var(--ease-luxury) both;
+}
+
+/* Cinematic slow zoom */
+@keyframes vyraanKenBurns {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+.animate-hero-kenburns {
+  animation: vyraanKenBurns 18s ease-out forwards;
+}
+
+/* Scroll reveal */
+.vyraan-reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 640ms var(--ease-luxury), transform 640ms var(--ease-luxury);
+  will-change: opacity, transform;
+}
+
+.vyraan-reveal.vyraan-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Drawers & modals */
+@keyframes vyraanDrawerRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+.animate-drawer-right {
+  animation: vyraanDrawerRight 320ms var(--ease-luxury) both;
+}
+
+@keyframes vyraanDrawerLeft {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+.animate-drawer-left {
+  animation: vyraanDrawerLeft 280ms var(--ease-luxury) both;
+}
+
+@keyframes vyraanDropdown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-dropdown {
+  animation: vyraanDropdown 220ms var(--ease-luxury) both;
+}
+
+@keyframes vyraanModalPop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-pop {
+  animation: vyraanModalPop 260ms var(--ease-luxury) both;
+}
+
+/* Tactile cart & heart micro-interactions */
+@keyframes vyraanCartBump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.2) rotate(-6deg); }
+  65% { transform: scale(0.94) rotate(4deg); }
+  100% { transform: scale(1); }
+}
+
+.animate-cart-bump {
+  animation: vyraanCartBump 380ms var(--ease-spring);
+}
+
+@keyframes vyraanHeartPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.32); }
+  75% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+
+.animate-heart-pop {
+  animation: vyraanHeartPop 340ms var(--ease-spring);
+}
+
+/* Skeleton loading shimmer */
+@keyframes vyraanShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #edf2f8 25%, #f7faff 50%, #edf2f8 75%);
+  background-size: 200% 100%;
+  animation: vyraanShimmer 1.35s ease-in-out infinite;
+}
+
+/* CTA specular sweep */
+.btn-luxury-sweep {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-luxury-sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 48%,
+    transparent 76%
+  );
+  transform: translateX(-120%);
+  transition: transform 580ms var(--ease-luxury);
+  pointer-events: none;
+}
+
+.btn-luxury-sweep:hover::after {
+  transform: translateX(120%);
+}
+
+/* Order confirmation SVG check draw */
+@keyframes vyraanDrawCircle {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes vyraanDrawCheck {
+  to { stroke-dashoffset: 0; }
+}
+
+.confirm-circle {
+  stroke-dasharray: 166;
+  stroke-dashoffset: 166;
+  animation: vyraanDrawCircle 700ms var(--ease-luxury) 120ms forwards;
+}
+
+.confirm-check {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: vyraanDrawCheck 420ms var(--ease-luxury) 560ms forwards;
+}
+
+/* Editorial marquee */
+@keyframes vyraanMarquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: vyraanMarquee 32s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(102, 112, 133, 0.32);
+  border-radius: 9999px;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .animate-vyraan-in,
+  .hero-mask-inner,
+  .animate-hero-kenburns,
+  .animate-float-slow,
+  .animate-drawer-right,
+  .animate-drawer-left,
+  .animate-dropdown,
+  .animate-modal-pop,
+  .animate-cart-bump,
+  .animate-heart-pop,
+  .animate-marquee,
+  .skeleton-shimmer,
+  .confirm-circle,
+  .confirm-check {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .vyraan-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

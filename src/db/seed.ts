@@ -1,0 +1,625 @@
+import { db } from './index.ts';
+import {
+  banners,
+  brands,
+  categories,
+  productQuestions,
+  products,
+  siteSettings,
+  suppliers,
+} from './schema.ts';
+
+const IMG = {
+  catFashion: '/src/assets/images/vyraan_cat_fashion_1798386088829.jpg',
+  catMobile: '/src/assets/images/vyraan_cat_mobile_1798386087627.jpg',
+  catHome: '/src/assets/images/vyraan_cat_home_1798386087668.jpg',
+  catDecor: '/src/assets/images/vyraan_v2_cat_decor_1798433796028.jpg',
+  heroBanner: '/src/assets/images/vyraan_hero_banner_1798386086823.jpg',
+  heroFashion: '/src/assets/images/vyraan_v2_hero_fashion_1798433794374.jpg',
+  bannerDeals: '/src/assets/images/vyraan_v2_banner_deals_1798433794481.jpg',
+  prodEarbuds: '/src/assets/images/vyraan_prod_earbuds_1798386089679.jpg',
+  prodBag: '/src/assets/images/vyraan_prod_fashion_bag_1798386087282.jpg',
+};
+
+export async function seedDatabase() {
+  // 1. Categories
+  const categoryRows = [
+    {
+      id: 'cat-fashion',
+      name: 'Fashion',
+      slug: 'fashion',
+      description: 'Elevated daily wear, tailored overshirts, knitwear, and structured leather goods.',
+      image: IMG.catFashion,
+      subcategories: ['Menswear', 'Womenswear', 'Accessories', 'Bags'],
+      sortOrder: 1,
+      active: true,
+    },
+    {
+      id: 'cat-mobile',
+      name: 'Mobile Accessories',
+      slug: 'mobile-accessories',
+      description: 'Precision GaN charging, magnetic cases, braided cables, and wireless audio.',
+      image: IMG.catMobile,
+      subcategories: ['Audio', 'Charging', 'Cases', 'Cables'],
+      sortOrder: 2,
+      active: true,
+    },
+    {
+      id: 'cat-home',
+      name: 'Home & Kitchen',
+      slug: 'home-kitchen',
+      description: 'Refined glassware, architectural lighting, and modern Indian kitchenware.',
+      image: IMG.catHome,
+      subcategories: ['Decor', 'Lighting', 'Serveware', 'Storage'],
+      sortOrder: 3,
+      active: true,
+    },
+  ];
+  for (const row of categoryRows) {
+    await db.insert(categories).values(row).onConflictDoNothing({ target: categories.id });
+  }
+
+  // 2. Brands
+  const brandRows = [
+    {
+      id: 'brand-vyraan-studio',
+      name: 'VYRAAN Studio',
+      slug: 'vyraan-studio',
+      description: 'In-house contemporary essentials crafted for everyday Indian wardrobes.',
+      logoUrl: '',
+      active: true,
+    },
+    {
+      id: 'brand-voltcore',
+      name: 'VoltCore',
+      slug: 'voltcore',
+      description: 'GaN power architecture and precision mobile protection gear.',
+      logoUrl: '',
+      active: true,
+    },
+    {
+      id: 'brand-solace-home',
+      name: 'Solace Home',
+      slug: 'solace-home',
+      description: 'Minimalist glassware, brass serveware, and warm task lighting.',
+      logoUrl: '',
+      active: true,
+    },
+    {
+      id: 'brand-auralis',
+      name: 'Auralis Audio',
+      slug: 'auralis-audio',
+      description: 'Studio-tuned personal audio engineered for commutes and deep work.',
+      logoUrl: '',
+      active: true,
+    },
+  ];
+  for (const row of brandRows) {
+    await db.insert(brands).values(row).onConflictDoNothing({ target: brands.id });
+  }
+
+  // 3. Products
+  const productRows = [
+    {
+      id: 'prod-1',
+      name: 'Kora Linen Tailored Overshirt',
+      slug: 'kora-linen-tailored-overshirt',
+      sku: 'VYR-FSH-101',
+      barcode: '8901001010011',
+      description:
+        'Breathable European-weave linen overshirt structured for Indian climates. Double-stitched seams, corozo nut buttons, and an effortless drape that transitions from studio to evening.',
+      highlights: [
+        '100% breathable flax linen weave (210 GSM)',
+        'Pre-washed for soft drape and minimal shrinkage',
+        'Reinforced chest pocket & corozo buttons',
+        'Relaxed architectural silhouette',
+      ],
+      categoryId: 'cat-fashion',
+      brandId: 'brand-vyraan-studio',
+      subcategory: 'Menswear',
+      mrp: 3499,
+      price: 2199,
+      costPrice: 1200,
+      taxPercent: '12.00',
+      stock: 42,
+      warrantyInfo: 'Covered for manufacturing defects on delivery.',
+      image: IMG.catFashion,
+      gallery: [IMG.catFashion, IMG.heroFashion],
+      artworkKey: 'overshirt',
+      variants: ['S', 'M', 'L', 'XL'],
+      colors: ['Ivory', 'Midnight Navy', 'Slate'],
+      sizes: ['S', 'M', 'L', 'XL'],
+      material: 'Linen',
+      specs: [
+        { label: 'Fabric', value: '100% Flax Linen' },
+        { label: 'Fit', value: 'Relaxed Tailored' },
+        { label: 'Care', value: 'Cold gentle wash' },
+        { label: 'Origin', value: 'Made in India' },
+      ],
+      rating: '0.00',
+      reviewCount: 0,
+      featured: true,
+      trending: true,
+      bestSeller: true,
+      newArrival: false,
+      priceDrop: false,
+      clearance: false,
+      status: 'Published',
+    },
+    {
+      id: 'prod-2',
+      name: 'AeroPods Pro ANC Earbuds',
+      slug: 'aeropods-pro-anc-earbuds',
+      sku: 'VYR-MOB-201',
+      barcode: '8901002010012',
+      description:
+        'Active noise cancelling wireless earbuds featuring 11mm titanium drivers, low-latency mode, spatial clarity, and up to 36 hours total battery life with USB-C fast charge.',
+      highlights: [
+        'Hybrid Active Noise Cancellation up to 42dB',
+        '36 hours total playback with fast USB-C case',
+        'Dual-device Bluetooth 5.4 multipoint pairing',
+        'IPX5 sweat & splash resistance',
+      ],
+      categoryId: 'cat-mobile',
+      brandId: 'brand-auralis',
+      subcategory: 'Audio',
+      mrp: 4999,
+      price: 2999,
+      costPrice: 1650,
+      taxPercent: '18.00',
+      stock: 28,
+      warrantyInfo: '1 Year Brand Warranty against manufacturing defects.',
+      image: IMG.prodEarbuds,
+      gallery: [IMG.prodEarbuds, IMG.catMobile],
+      artworkKey: 'earbuds',
+      variants: ['Graphite', 'Pearl White', 'Glacier Blue'],
+      colors: ['Graphite', 'Pearl White', 'Glacier Blue'],
+      sizes: ['Standard'],
+      material: 'Matte Polycarbonate',
+      specs: [
+        { label: 'Driver', value: '11mm Titanium Dynamic' },
+        { label: 'Battery', value: '36 Hours with Case' },
+        { label: 'Connectivity', value: 'Bluetooth 5.4' },
+        { label: 'Warranty', value: '1 Year Brand Warranty' },
+      ],
+      rating: '0.00',
+      reviewCount: 0,
+      featured: true,
+      trending: true,
+      bestSeller: true,
+      newArrival: true,
+      priceDrop: true,
+      clearance: false,
+      status: 'Published',
+    },
+    {
+      id: 'prod-3',
+      name: 'Noir Structured Tote Bag',
+      slug: 'noir-structured-tote-bag',
+      sku: 'VYR-FSH-102',
+      barcode: '8901001020018',
+      description:
+        'Full-grain pebble vegan leather tote designed to carry a 14-inch laptop cleanly alongside daily essentials. Magnetic clasp closure, padded base, and detachable shoulder strap.',
+      highlights: [
+        'Fits laptops up to 14 inches cleanly',
+        'Scratch-resistant matte vegan pebble leather',
+        'Interior zip organizer and bottle sleeve',
+        'Brushed gunmetal hardware',
+      ],
+      categoryId: 'cat-fashion',
+      brandId: 'brand-vyraan-studio',
+      subcategory: 'Bags',
+      mrp: 4299,
+      price: 2699,
+      costPrice: 1450,
+      taxPercent: '18.00',
+      stock: 19,
+      warrantyInfo: '6 Months stitching & hardware warranty.',
+      image: IMG.prodBag,
+      gallery: [IMG.prodBag, IMG.heroFashion],
+      artworkKey: 'tote',
+      variants: ['Obsidian', 'Espresso', 'Mist'],
+      colors: ['Obsidian', 'Espresso', 'Mist'],
+      sizes: ['One Size'],
+      material: 'Vegan Leather',
+      specs: [
+        { label: 'Dimensions', value: '38 x 29 x 12 cm' },
+        { label: 'Laptop Fit', value: 'Up to 14 inch' },
+        { label: 'Strap', value: 'Detachable crossbody' },
+      ],
+      rating: '0.00',
+      reviewCount: 0,
+      featured: true,
+      trending: false,
+      bestSeller: true,
+      newArrival: false,
+      priceDrop: false,
+      clearance: false,
+      status: 'Published',
+    },
+    {
+      id: 'prod-4',
+      name: 'VoltCore 65W GaN Tri-Port Charger',
+      slug: 'voltcore-65w-gan-charger',
+      sku: 'VYR-MOB-202',
+      barcode: '8901002020019',
+      description:
+        'Ultra-compact gallium nitride wall charger powering laptops, tablets, and phones simultaneously with intelligent thermal throttling and Indian Bureau-ready surge protection.',
+      highlights: [
+        '65W PD 3.0 output powers ultrabooks & phones',
+        '2x USB-C + 1x USB-A smart allocation',
+        'GaN III chipset stays cooler in compact body',
+        'Multi-layer voltage & thermal protection',
+      ],
+      categoryId: 'cat-mobile',
+      brandId: 'brand-voltcore',
+      subcategory: 'Charging',
+      mrp: 2999,
+      price: 1799,
+      costPrice: 950,
+      taxPercent: '18.00',
+      stock: 65,
+      warrantyInfo: '1 Year Replacement Warranty.',
+      image: IMG.catMobile,
+      gallery: [IMG.catMobile, IMG.bannerDeals],
+      artworkKey: 'gan-charger',
+      variants: ['65W Matte Black', '65W Glacier White'],
+      colors: ['Matte Black', 'Glacier White'],
+      sizes: ['65W'],
+      material: 'Fire-Retardant PC',
+      specs: [
+        { label: 'Output', value: '65W Max PD 3.0' },
+        { label: 'Ports', value: '2x USB-C, 1x USB-A' },
+        { label: 'Plug Type', value: 'India BIS Standard' },
+      ],
+      rating: '0.00',
+      reviewCount: 0,
+      featured: false,
+      trending: true,
+      bestSeller: true,
+      newArrival: false,
+      priceDrop: true,
+      clearance: false,
+      status: 'Published',
+    },
+    {
+      id: 'prod-5',
+      name: 'Arc Halo Minimal Desk Lamp',
+      slug: 'arc-halo-minimal-desk-lamp',
+      sku: 'VYR-HOM-301',
+      barcode: '8901003010010',
+      description:
+        'Architectural brushed-aluminum desk lamp offering stepless touch dimming and three calibrated color temperatures (2700K warm to 5000K focus) for calm late-night workspaces.',
+      highlights: [
+        'Stepless touch dimming with memory recall',
+        '3 color temps: Warm, Neutral, Daylight',
+        'CRI 95+ flicker-free LED illumination',
+        'Weighted anti-slip aluminum base',
+      ],
+      categoryId: 'cat-home',
+      brandId: 'brand-solace-home',
+      subcategory: 'Lighting',
+      mrp: 3899,
+      price: 2499,
+      costPrice: 1300,
+      taxPercent: '18.00',
+      stock: 24,
+      warrantyInfo: '1 Year LED & Driver Warranty.',
+      image: IMG.catDecor,
+      gallery: [IMG.catDecor, IMG.catHome],
+      artworkKey: 'desk-lamp',
+      variants: ['Matte Navy', 'Brushed Silver'],
+      colors: ['Matte Navy', 'Brushed Silver'],
+      sizes: ['Standard'],
+      material: 'Anodized Aluminum',
+      specs: [
+        { label: 'Brightness', value: '650 Lumens (CRI 95+)' },
+        { label: 'Power', value: 'USB-C 10W adapter included' },
+        { label: 'Height', value: '42 cm' },
+      ],
+      rating: '0.00',
+      reviewCount: 0,
+      featured: true,
+      trending: true,
+      bestSeller: false,
+      newArrival: true,
+      priceDrop: false,
+      clearance: false,
+      status: 'Published',
+    },
+    {
+      id: 'prod-6',
+      name: 'Borosilicate Ribbed Carafe Set',
+      slug: 'borosilicate-ribbed-carafe-set',
+      sku: 'VYR-HOM-302',
+      barcode: '8901003020017',
+      description:
+        'Hand-blown thermal-safe borosilicate water carafe paired with two nested tumblers. Crisp vertical fluting catches natural morning light on bedside tables or dining setups.',
+      highlights: [
+        '1L fluted carafe + 2 nested 300ml glasses',
+        'Lead-free thermal-shock resistant borosilicate',
+        'Drip-free pouring spout',
+        'Dishwasher safe clarity',
+      ],
+      categoryId: 'cat-home',
+      brandId: 'brand-solace-home',
+      subcategory: 'Serveware',
+      mrp: 1999,
+      price: 1299,
+      costPrice: 620,
+      taxPercent: '18.00',
+      stock: 34,
+      warrantyInfo: 'Safe transit replacement guaranteed for damaged glassware.',
+      image: IMG.catHome,
+      gallery: [IMG.catHome, IMG.catDecor],
+      artworkKey: 'carafe-set',
+      variants: ['Clear Flute', 'Smoked Slate'],
+      colors: ['Clear', 'Smoked Slate'],
+      sizes: ['1L Set'],
+      material: 'Borosilicate Glass',
+      specs: [
+        { label: 'Capacity', value: '1000 ml + 2x 300 ml' },
+        { label: 'Material', value: 'Borosilicate Glass' },
+        { label: 'Thermal Range', value: '-20°C to 150°C' },
+      ],
+      rating: '0.00',
+      reviewCount: 0,
+      featured: false,
+      trending: false,
+      bestSeller: true,
+      newArrival: false,
+      priceDrop: false,
+      clearance: false,
+      status: 'Published',
+    },
+    {
+      id: 'prod-7',
+      name: 'MagShield Aramid Matte Case',
+      slug: 'magshield-aramid-matte-case',
+      sku: 'VYR-MOB-203',
+      barcode: '8901002030016',
+      description:
+        'Featherlight protective case with embedded N52 magnetic ring array, raised anodized camera lip, and silky fingerprint-resistant matte coating.',
+      highlights: [
+        'Strong N52 magnetic lock ring',
+        '1.2mm slim drop-tested TPU bumper',
+        'Raised camera bezel & tactile alloy buttons',
+      ],
+      categoryId: 'cat-mobile',
+      brandId: 'brand-voltcore',
+      subcategory: 'Cases',
+      mrp: 1799,
+      price: 999,
+      costPrice: 400,
+      taxPercent: '18.00',
+      stock: 9,
+      warrantyInfo: '6 Months color-fade warranty.',
+      image: IMG.catMobile,
+      gallery: [IMG.catMobile],
+      artworkKey: 'magsafe-case',
+      variants: ['Phone 15 Pro', 'Phone 16 Pro', 'Phone 16'],
+      colors: ['Obsidian', 'Electric Blue'],
+      sizes: ['Standard'],
+      material: 'Aramid & TPU',
+      specs: [
+        { label: 'Profile', value: '1.2mm Ultra-Slim' },
+        { label: 'Magnets', value: 'N52 Array' },
+        { label: 'Finish', value: 'Oleophobic Matte' },
+      ],
+      rating: '0.00',
+      reviewCount: 0,
+      featured: false,
+      trending: false,
+      bestSeller: false,
+      newArrival: true,
+      priceDrop: true,
+      clearance: false,
+      status: 'Published',
+    },
+    {
+      id: 'prod-8',
+      name: 'Merino Rib Crewneck Knit',
+      slug: 'merino-rib-crewneck-knit',
+      sku: 'VYR-FSH-103',
+      barcode: '8901001030015',
+      description:
+        'Fine-gauge cotton-merino blend knit engineered for layering during cool evenings and air-conditioned offices. Holds collar structure wash after wash.',
+      highlights: [
+        'Breathable combed cotton & merino blend',
+        'Shape-retaining ribbed collar and cuffs',
+        'Anti-pill soft finish',
+      ],
+      categoryId: 'cat-fashion',
+      brandId: 'brand-vyraan-studio',
+      subcategory: 'Womenswear',
+      mrp: 3299,
+      price: 1899,
+      costPrice: 980,
+      taxPercent: '12.00',
+      stock: 16,
+      warrantyInfo: 'Standard defect replacement guarantee.',
+      image: IMG.heroFashion,
+      gallery: [IMG.heroFashion, IMG.catFashion],
+      artworkKey: 'knitwear',
+      variants: ['XS', 'S', 'M', 'L'],
+      colors: ['Cobalt', 'Chalk', 'Charcoal'],
+      sizes: ['XS', 'S', 'M', 'L'],
+      material: 'Cotton Merino',
+      specs: [
+        { label: 'Blend', value: '75% Cotton / 25% Merino' },
+        { label: 'Weight', value: 'Midweight 12GG' },
+        { label: 'Fit', value: 'Modern Relaxed' },
+      ],
+      rating: '0.00',
+      reviewCount: 0,
+      featured: true,
+      trending: false,
+      bestSeller: false,
+      newArrival: true,
+      priceDrop: false,
+      clearance: true,
+      status: 'Published',
+    },
+  ];
+  for (const row of productRows) {
+    await db.insert(products).values(row).onConflictDoNothing({ target: products.id });
+  }
+
+  // 4. Banners (coupons removed; historical records preserved in database)
+  const bannerRows = [
+    {
+      id: 'ban-1',
+      title: 'Precision Tech & GaN Essentials',
+      subtitle: 'Upgrade your desk and travel kit with up to 40% off VoltCore & Auralis.',
+      ctaLabel: 'Explore Tech',
+      targetCategory: 'mobile-accessories',
+      placement: 'Offer Split',
+      image: IMG.bannerDeals,
+      sortOrder: 1,
+      active: true,
+    },
+    {
+      id: 'ban-2',
+      title: 'Architectural Fashion Drop',
+      subtitle: 'Linen overshirts, structured totes & refined everyday silhouettes.',
+      ctaLabel: 'Shop Fashion',
+      targetCategory: 'fashion',
+      placement: 'Offer Split',
+      image: IMG.heroFashion,
+      sortOrder: 2,
+      active: true,
+    },
+    {
+      id: 'ban-3',
+      title: 'Calm Living Spaces',
+      subtitle: 'Hand-blown borosilicate serveware & dimmable aluminum lamps.',
+      ctaLabel: 'Discover Home',
+      targetCategory: 'home-kitchen',
+      placement: 'Mid Banner',
+      image: IMG.catDecor,
+      sortOrder: 3,
+      active: true,
+    },
+  ];
+  for (const row of bannerRows) {
+    await db.insert(banners).values(row).onConflictDoNothing({ target: banners.id });
+  }
+
+  // 6. Internal Suppliers (Admin-only reference; never exposed on storefront)
+  const supplierRows = [
+    {
+      id: 'sup-1',
+      name: 'Kora Looms Jaipur',
+      contactName: 'Rohan Malhotra',
+      phone: '+91 98290 11223',
+      email: 'ops@koralooms.example',
+      websiteUrl: '',
+      city: 'Jaipur',
+      notes: 'Primary linen & knitwear warehouse.',
+      leadTimeDays: 4,
+      status: 'Active',
+    },
+    {
+      id: 'sup-2',
+      name: 'VoltCore Distribution',
+      contactName: 'Neha Deshmukh',
+      phone: '+91 98200 44556',
+      email: 'supply@voltcore.example',
+      websiteUrl: '',
+      city: 'Mumbai',
+      notes: 'BIS-certified chargers & MagShield cases.',
+      leadTimeDays: 2,
+      status: 'Active',
+    },
+  ];
+  for (const row of supplierRows) {
+    await db.insert(suppliers).values(row).onConflictDoNothing({ target: suppliers.id });
+  }
+
+  // 7. Site Settings
+  const settingsRows = [
+    {
+      key: 'brand',
+      value: {
+        name: 'VYRAAN',
+        tagline: 'Shop Smart. Live Better.',
+        logoUrl: '',
+        faviconUrl: '',
+        contactEmail: 'velaroux11@gmail.com',
+        contactPhone: '9934434820',
+        address: 'VYRAAN Luxury Commerce, India',
+        instagram: '',
+        facebook: '',
+        twitter: '',
+        youtube: '',
+      },
+    },
+    {
+      key: 'homepage',
+      value: {
+        announcementText: 'Free delivery above ₹999 · Transparent ₹10 platform fee · Pan-India dispatch',
+        showAnnouncement: true,
+        heroEyebrow: 'VYRAAN 2026 Collection',
+        heroHeading: 'Curated Essentials. Engineered for Daily Life.',
+        heroSubheading:
+          'Discover modern Indian fashion, precision GaN charging, wireless audio, and calm homeware with transparent pricing.',
+        heroCtaLabel: 'Explore Collection',
+        heroImage: IMG.heroBanner,
+        showCategories: true,
+        showTrending: true,
+        showBestSellers: true,
+        showNewArrivals: true,
+        showOffers: true,
+        showFeaturedCollections: true,
+        showWhyVyraan: true,
+        showNewsletter: true,
+      },
+    },
+    {
+      key: 'website',
+      value: {
+        freeShippingThreshold: 999,
+        flatShippingFee: 79,
+        platformFeeEnabled: true,
+        platformFeeAmount: 10,
+        returnPolicyHeadline: 'Transparent Consumer Protection Policy',
+        returnPolicySummary:
+          'Change-of-mind returns are restricted on select hygiene and final-sale items, clearly shown before checkout. However, in accordance with Indian consumer protection laws, defective, damaged, wrong, counterfeit, or materially misrepresented products remain eligible for verified inspection and full remedy (replacement or refund).',
+        enableCOD: true,
+        gstNote: 'All displayed prices are inclusive of applicable GST. Tax invoices are generated automatically after order placement.',
+        defaultTaxPercent: 18,
+      },
+    },
+  ];
+  for (const row of settingsRows) {
+    await db.insert(siteSettings).values(row).onConflictDoNothing({ target: siteSettings.key });
+  }
+
+  // 8. Starter FAQ/Q&A note
+  const existingQ = await db.select().from(productQuestions).limit(1);
+  if (existingQ.length === 0) {
+    await db.insert(productQuestions).values([
+      {
+        productId: 'prod-2',
+        customerName: 'Aarav K.',
+        question: 'Does this support connecting to laptop and phone at the same time?',
+        answer: 'Yes, Bluetooth 5.4 multipoint allows seamless switching between two paired devices.',
+        answeredBy: 'VYRAAN Product Team',
+      },
+    ]);
+  }
+}
+
+// Allow direct execution via `npx tsx src/db/seed.ts`
+const isDirect = process.argv[1]?.endsWith('seed.ts');
+if (isDirect) {
+  seedDatabase()
+    .then(() => {
+      console.log('Seed completed successfully.');
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('Seed failed:', err);
+      process.exit(1);
+    });
+}

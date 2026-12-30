@@ -1,0 +1,689 @@
+import { Download, Plus, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { FormEvent, useState } from 'react';
+import { ASSETS } from '../../data/seed';
+import { type IntegrationFlags } from '../../services/api';
+import {
+  Banner,
+  BrandSettings,
+  Category,
+  HomepageSettings,
+  WebsiteSettings,
+} from '../../types';
+import { ConfirmModal } from '../ui/ConfirmModal';
+import { ProductArtwork } from '../ui/ProductArtwork';
+import { readImageAsDataUrl } from './AdminCatalog';
+
+/* ==================== HOMEPAGE EDITOR ==================== */
+export function AdminHomepageEditor({
+  homepage,
+  onUpdate,
+  onNotify,
+}: {
+  homepage: HomepageSettings;
+  onUpdate: (patch: Partial<HomepageSettings>) => void;
+  onNotify: (msg: string) => void;
+}) {
+  const [form, setForm] = useState<HomepageSettings>(homepage);
+
+  const handleSave = (e: FormEvent) => {
+    e.preventDefault();
+    onUpdate(form);
+    onNotify('Homepage updated. Preview the storefront to see your changes.');
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-6 animate-vyraan-in max-w-3xl">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="font-display text-3xl font-semibold text-[#101828] dark:text-zinc-100">Homepage Editor</h1>
+          <p className="mt-1 text-sm text-[#667085] dark:text-zinc-400">
+            Customize hero copy, announcement bar, banner image, and visible homepage sections.
+          </p>
+        </div>
+        <button
+          type="submit"
+          className="rounded-lg bg-[#101828] dark:bg-[#2563FF] px-5 py-2.5 text-xs font-semibold text-white dark:text-[#101828] hover:bg-[#1E293B] dark:hover:bg-[#1D4ED8] self-start sm:self-auto"
+        >
+          Save Changes
+        </button>
+      </div>
+
+      <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4 text-xs">
+        <h2 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">Announcement & Hero Content</h2>
+        <div>
+          <label className="block font-medium text-[#667085] dark:text-zinc-400">Promotional Announcement Bar</label>
+          <input
+            value={form.announcementText}
+            onChange={(e) => setForm({ ...form, announcementText: e.target.value })}
+            className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 text-sm"
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Hero Eyebrow</label>
+            <input
+              value={form.heroEyebrow}
+              onChange={(e) => setForm({ ...form, heroEyebrow: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Primary CTA Button Text</label>
+            <input
+              value={form.heroCtaLabel}
+              onChange={(e) => setForm({ ...form, heroCtaLabel: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 text-sm"
+            />
+          </div>
+        </div>
+        <div>
+          <label className="block font-medium text-[#667085] dark:text-zinc-400">Hero Heading</label>
+          <input
+            value={form.heroHeading}
+            onChange={(e) => setForm({ ...form, heroHeading: e.target.value })}
+            className="mt-1 h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block font-medium text-[#667085] dark:text-zinc-400">Hero Subheading</label>
+          <textarea
+            rows={2}
+            value={form.heroSubheading}
+            onChange={(e) => setForm({ ...form, heroSubheading: e.target.value })}
+            className="mt-1 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 p-3 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block font-medium text-[#667085] dark:text-zinc-400">Hero Banner Image</label>
+          <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <img
+              src={form.heroImage}
+              alt="Hero preview"
+              className="h-24 w-40 rounded-lg border border-[#E6ECF5] object-cover shrink-0"
+            />
+            <div className="flex-1 space-y-2">
+              <input
+                value={form.heroImage}
+                onChange={(e) => setForm({ ...form, heroImage: e.target.value })}
+                className="h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+              />
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-1.5 font-medium">
+                  <Upload className="h-3.5 w-3.5" /> Upload Banner
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) readImageAsDataUrl(f, (url) => setForm({ ...form, heroImage: url }), onNotify);
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, heroImage: ASSETS.hero })}
+                  className="rounded-lg border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-1.5 text-[#667085] dark:text-zinc-400 hover:text-[#101828] dark:text-zinc-100"
+                >
+                  Restore Default Hero
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6">
+        <h2 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">Visible Homepage Sections</h2>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
+          {(
+            [
+              { key: 'showAnnouncement', label: 'Top Announcement Bar' },
+              { key: 'showCategories', label: 'Shop by Category Grid' },
+              { key: 'showTrending', label: 'Trending Products Tab' },
+              { key: 'showBestSellers', label: 'Best Sellers Tab' },
+              { key: 'showNewArrivals', label: 'New Arrivals Tab' },
+              { key: 'showOffers', label: 'Special Offers Split Banner' },
+              { key: 'showFeaturedCollections', label: 'Featured Picks Row' },
+              { key: 'showWhyVyraan', label: 'Why Shop With VYRAAN' },
+              { key: 'showNewsletter', label: 'Newsletter Signup Section' },
+            ] as const
+          ).map((toggle) => (
+            <label
+              key={toggle.key}
+              className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-4 py-3 text-xs font-medium text-[#101828] dark:text-zinc-100"
+            >
+              <span>{toggle.label}</span>
+              <input
+                type="checkbox"
+                checked={form[toggle.key]}
+                onChange={(e) => setForm({ ...form, [toggle.key]: e.target.checked })}
+                className="h-4 w-4 accent-[#101828]"
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+    </form>
+  );
+}
+
+/* ==================== BANNERS ADMIN ==================== */
+export function AdminBanners({
+  banners,
+  categories,
+  onUpsert,
+  onDelete,
+  onNotify,
+}: {
+  banners: Banner[];
+  categories: Category[];
+  onUpsert: (b: Banner) => void;
+  onDelete: (id: string) => void;
+  onNotify: (msg: string) => void;
+}) {
+  const [title, setTitle] = useState('');
+  const [subtitle, setSubtitle] = useState('');
+  const [target, setTarget] = useState('all');
+  const [image, setImage] = useState(ASSETS.catMobile);
+
+  const handleAdd = (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    onUpsert({
+      id: `bnr-${Date.now()}`,
+      title: title.trim(),
+      subtitle: subtitle.trim(),
+      ctaLabel: 'Explore Now',
+      targetCategory: target,
+      image,
+      active: true,
+      placement: 'Offer Split',
+    });
+    setTitle('');
+    setSubtitle('');
+    onNotify('Promotional banner saved.');
+  };
+
+  return (
+    <div className="space-y-6 animate-vyraan-in">
+      <div>
+        <h1 className="font-display text-3xl font-semibold text-[#101828] dark:text-zinc-100">Banners</h1>
+        <p className="mt-1 text-sm text-[#667085] dark:text-zinc-400">
+          Manage promotional banners displayed across the storefront homepage.
+        </p>
+      </div>
+
+      <form
+        onSubmit={handleAdd}
+        className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-3 text-xs"
+      >
+        <p className="font-semibold text-[#101828] dark:text-zinc-100">Add Promotional Banner</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <input
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Banner headline"
+            className="h-9 rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+          />
+          <input
+            value={subtitle}
+            onChange={(e) => setSubtitle(e.target.value)}
+            placeholder="Short description"
+            className="h-9 rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+          />
+          <select
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            className="h-9 rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+          >
+            <option value="all">Link to: All Products</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.slug}>
+                Link to: {c.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#101828] dark:bg-[#2563FF] font-semibold text-white dark:text-[#101828]"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Banner
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            value={image}
+            onChange={(e) => setImage(e.target.value)}
+            placeholder="Image URL"
+            className="h-8 flex-1 rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+          />
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E6ECF5] px-3 py-1.5 font-medium">
+            <Upload className="h-3.5 w-3.5" /> Upload
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) readImageAsDataUrl(f, setImage, onNotify);
+              }}
+            />
+          </label>
+        </div>
+      </form>
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        {banners.map((bnr) => (
+          <div
+            key={bnr.id}
+            className="overflow-hidden rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900"
+          >
+            <ProductArtwork src={bnr.image} alt={bnr.title} className="aspect-[16/8] w-full" />
+            <div className="p-4 flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] text-[#2563FF]">{bnr.placement}</p>
+                <h3 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">{bnr.title}</h3>
+                <p className="mt-1 text-xs text-[#667085] dark:text-zinc-400">{bnr.subtitle}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onUpsert({ ...bnr, active: !bnr.active })}
+                  className={`font-semibold ${bnr.active ? 'text-[#15803D]' : 'text-[#667085]'}`}
+                >
+                  {bnr.active ? 'Active' : 'Hidden'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(bnr.id)}
+                  className="rounded p-1 text-[#667085] hover:text-[#B42318]"
+                  aria-label="Delete banner"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ==================== BRAND SETTINGS ==================== */
+export function AdminBrandSettings({
+  brand,
+  onUpdate,
+  onNotify,
+}: {
+  brand: BrandSettings;
+  onUpdate: (patch: Partial<BrandSettings>) => void;
+  onNotify: (msg: string) => void;
+}) {
+  const [form, setForm] = useState<BrandSettings>(brand);
+
+  const handleSave = (e: FormEvent) => {
+    e.preventDefault();
+    onUpdate(form);
+    onNotify('Brand settings saved across storefront, footer, and browser tab.');
+  };
+
+  return (
+    <form onSubmit={handleSave} className="space-y-6 animate-vyraan-in max-w-3xl">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="font-display text-3xl font-semibold text-[#101828] dark:text-zinc-100">Brand Settings</h1>
+          <p className="mt-1 text-sm text-[#667085] dark:text-zinc-400">
+            Edit your brand wordmark, uploaded logo, favicon, tagline, contact details, and social links.
+          </p>
+        </div>
+        <button
+          type="submit"
+          className="rounded-lg bg-[#101828] dark:bg-[#2563FF] px-5 py-2.5 text-xs font-semibold text-white dark:text-[#101828] hover:bg-[#1E293B] dark:hover:bg-[#1D4ED8] self-start sm:self-auto"
+        >
+          Save Brand
+        </button>
+      </div>
+
+      <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4 text-xs">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Brand Name</label>
+            <input
+              required
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Tagline</label>
+            <input
+              value={form.tagline}
+              onChange={(e) => setForm({ ...form, tagline: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 p-4 space-y-2">
+            <label className="block font-medium text-[#101828] dark:text-zinc-100">Custom Logo (Optional)</label>
+            <p className="text-[11px] text-[#667085] dark:text-zinc-400">Leave blank to use the editorial serif text wordmark.</p>
+            {form.logoUrl && (
+              <img src={form.logoUrl} alt="Logo preview" className="h-10 object-contain my-1" />
+            )}
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-1.5 font-medium">
+                <Upload className="h-3.5 w-3.5" /> Upload Logo
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) readImageAsDataUrl(f, (url) => setForm({ ...form, logoUrl: url }), onNotify);
+                  }}
+                />
+              </label>
+              {form.logoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, logoUrl: '' })}
+                  className="text-[#B42318]"
+                >
+                  Use Text Logo
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 p-4 space-y-2">
+            <label className="block font-medium text-[#101828] dark:text-zinc-100">Favicon (Optional)</label>
+            <p className="text-[11px] text-[#667085] dark:text-zinc-400">Updates the browser tab icon immediately.</p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-1.5 font-medium">
+                <Upload className="h-3.5 w-3.5" /> Upload Favicon
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) readImageAsDataUrl(f, (url) => setForm({ ...form, faviconUrl: url }), onNotify);
+                  }}
+                />
+              </label>
+              {form.faviconUrl && (
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, faviconUrl: '' })}
+                  className="text-[#B42318]"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Contact Email</label>
+            <input
+              type="email"
+              value={form.contactEmail}
+              onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Contact Phone</label>
+            <input
+              value={form.contactPhone}
+              onChange={(e) => setForm({ ...form, contactPhone: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 tabular-nums"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Business Address</label>
+            <input
+              value={form.address}
+              onChange={(e) => setForm({ ...form, address: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Instagram URL</label>
+            <input
+              value={form.instagram}
+              onChange={(e) => setForm({ ...form, instagram: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Facebook URL</label>
+            <input
+              value={form.facebook}
+              onChange={(e) => setForm({ ...form, facebook: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">X / Twitter URL</label>
+            <input
+              value={form.twitter}
+              onChange={(e) => setForm({ ...form, twitter: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">YouTube URL</label>
+            <input
+              value={form.youtube}
+              onChange={(e) => setForm({ ...form, youtube: e.target.value })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+            />
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+/* ==================== WEBSITE SETTINGS ==================== */
+export function AdminWebsiteSettings({
+  website,
+  integrations,
+  onUpdate,
+  onExportBackup,
+  onResetDemoData,
+  onNotify,
+}: {
+  website: WebsiteSettings;
+  integrations?: IntegrationFlags;
+  onUpdate: (patch: Partial<WebsiteSettings>) => void;
+  onExportBackup: () => void;
+  onResetDemoData: () => void;
+  onNotify: (msg: string) => void;
+}) {
+  const [form, setForm] = useState<WebsiteSettings>(website);
+  const [confirmRefresh, setConfirmRefresh] = useState(false);
+
+  const handleSave = (e: FormEvent) => {
+    e.preventDefault();
+    onUpdate({
+      ...form,
+      freeShippingThreshold: Math.max(0, Number(form.freeShippingThreshold)),
+      flatShippingFee: Math.max(0, Number(form.flatShippingFee)),
+    });
+    onNotify('Website settings saved to PostgreSQL.');
+  };
+
+  return (
+    <div className="space-y-6 animate-vyraan-in max-w-3xl">
+      <div>
+        <h1 className="font-display text-3xl font-semibold text-[#101828] dark:text-zinc-100">Website Settings</h1>
+        <p className="mt-1 text-sm text-[#667085] dark:text-zinc-400">
+          Configure shipping rules, COD availability, and check connected payment and server integrations.
+        </p>
+      </div>
+
+      <form
+        onSubmit={handleSave}
+        className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4 text-xs"
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">
+              Free Shipping Threshold (INR)
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={form.freeShippingThreshold}
+              onChange={(e) =>
+                setForm({ ...form, freeShippingThreshold: Number(e.target.value) })
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 font-mono-tabular"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Flat Shipping Fee (INR)</label>
+            <input
+              type="number"
+              min={0}
+              value={form.flatShippingFee}
+              onChange={(e) => setForm({ ...form, flatShippingFee: Number(e.target.value) })}
+              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 font-mono-tabular"
+            />
+          </div>
+        </div>
+        <div>
+          <label className="block font-medium text-[#667085] dark:text-zinc-400">Checkout Tax Note</label>
+          <input
+            value={form.gstNote}
+            onChange={(e) => setForm({ ...form, gstNote: e.target.value })}
+            className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+          />
+        </div>
+        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#101828] dark:text-zinc-100">
+          <input
+            type="checkbox"
+            checked={form.enableCOD}
+            onChange={(e) => setForm({ ...form, enableCOD: e.target.checked })}
+            className="h-4 w-4 accent-[#101828]"
+          />
+          Enable Cash on Delivery (COD) at checkout
+        </label>
+        <div className="pt-2">
+          <button
+            type="submit"
+            className="rounded-lg bg-[#101828] dark:bg-[#2563FF] px-5 py-2.5 font-semibold text-white hover:bg-[#1E293B] dark:hover:bg-[#1D4ED8]"
+          >
+            Save Settings
+          </button>
+        </div>
+      </form>
+
+      {/* Server Integration Status */}
+      {integrations && (
+        <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4 text-xs">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-[#2563FF]" />
+            <h2 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">
+              Connected Integrations
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {[
+              { label: 'Google OAuth (Firebase)', ok: integrations.googleAuthEnabled, badge: integrations.googleAuthEnabled ? 'Active' : 'Pending Env Key' },
+              {
+                label: 'Direct UPI QR Payments',
+                ok: Boolean(integrations.upiEnabled),
+                badge: integrations.upiEnabled
+                  ? 'Active'
+                  : integrations.upiConfigured
+                    ? 'Disabled'
+                    : 'Pending UPI ID',
+              },
+              {
+                label: 'UPI Verification Mode',
+                ok: integrations.upiVerificationMode === 'provider_api',
+                badge:
+                  integrations.upiVerificationMode === 'provider_api'
+                    ? 'Provider API'
+                    : 'Manual Admin Verification',
+              },
+              { label: 'Shiprocket Dispatch', ok: integrations.shiprocketConfigured, badge: integrations.shiprocketConfigured ? 'Configured' : 'Pending Env Key' },
+              { label: 'SMS OTP (MSG91)', ok: integrations.smsOtpConfigured, badge: integrations.smsOtpConfigured ? 'Configured' : 'Pending Env Key' },
+              { label: 'Email OTP (Resend)', ok: integrations.emailOtpConfigured, badge: integrations.emailOtpConfigured ? 'Configured' : 'Pending Env Key' },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="flex items-center justify-between rounded-lg border border-[#E6ECF5] dark:border-zinc-800 px-3 py-2.5"
+              >
+                <span className="font-medium text-[#101828] dark:text-zinc-200">{item.label}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    item.ok
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                      : 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <p className="rounded-lg border border-[#DCE7FB] bg-[#F5F8FC] dark:bg-zinc-800/60 dark:border-zinc-700 p-3 text-[11px] leading-relaxed text-[#475569] dark:text-zinc-300">
+            <strong>Direct UPI QR Payments:</strong> Open <strong>UPI Payment Settings</strong> in the left sidebar to configure your Merchant UPI ID and preview live QR codes, and open <strong>Direct UPI Transactions</strong> to verify bank receipts before confirming orders.
+          </p>
+        </div>
+      )}
+
+      <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
+        <h2 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">Data Exports &amp; Sync</h2>
+        <p className="text-xs leading-relaxed text-[#667085] dark:text-zinc-400">
+          All products, categories, orders, customers, and settings are persisted in PostgreSQL.
+          Download your latest orders CSV or reload live data from the database.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              onExportBackup();
+              onNotify('Orders CSV export started.');
+            }}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2 text-xs font-semibold text-[#101828] dark:text-zinc-100 hover:bg-[#EEF3FA] dark:hover:bg-zinc-800"
+          >
+            <Download className="h-3.5 w-3.5" /> Export Orders CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmRefresh(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#E6ECF5] dark:border-zinc-700 px-4 py-2 text-xs font-semibold text-[#101828] dark:text-zinc-100 hover:border-[#2563FF]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> Reload Live Data
+          </button>
+        </div>
+      </div>
+
+      <ConfirmModal
+        open={confirmRefresh}
+        title="Reload live database data?"
+        message="Refresh products, categories, orders, and storefront settings from PostgreSQL?"
+        confirmLabel="Reload"
+        onCancel={() => setConfirmRefresh(false)}
+        onConfirm={() => {
+          onResetDemoData();
+          setConfirmRefresh(false);
+          onNotify('Synced latest records from PostgreSQL.');
+        }}
+      />
+    </div>
+  );
+}
