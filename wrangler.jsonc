@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "vyraan-storefront",
+  "name": "vyraan",
   "main": "worker.ts",
   "compatibility_date": "2026-01-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -22,5 +22,8 @@
       "/robots.txt",
       "/sitemap.xml"
     ]
+  },
+  "vars": {
+    "BACKEND_ORIGIN": "https://vyraan.onrender.com"
   }
 }
