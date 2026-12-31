@@ -552,34 +552,25 @@ app.use('/vyraan-control', (_req, res) => {
   res.redirect(302, '/admin');
 });
 
+const CANONICAL_SITE_URL = 'https://vyraan.shop';
+
 app.get('/robots.txt', (_req, res) => {
-  const baseUrl = process.env['APP_URL'] || 'https://vyraan.in';
   res
     .type('text/plain')
     .send(
-      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin/\nDisallow: /vyraan-control\nDisallow: /vyraan-control/\nDisallow: /api/admin/\nSitemap: ${baseUrl}/sitemap.xml\n`
+      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin/\nDisallow: /vyraan-control\nDisallow: /vyraan-control/\nDisallow: /api/admin/\nSitemap: ${CANONICAL_SITE_URL}/sitemap.xml\n`
     );
 });
 
-app.get('/sitemap.xml', async (_req, res) => {
-  try {
-    const baseUrl = (process.env['APP_URL'] || 'https://vyraan.in').replace(/\/$/, '');
-    const [cats, prods] = await Promise.all([
-      db.select({ slug: categories.slug }).from(categories).where(eq(categories.active, true)),
-      db.select({ id: products.id, slug: products.slug, updatedAt: products.updatedAt }).from(products).where(eq(products.status, 'Published')),
-    ]);
-    const urls = [
-      `${baseUrl}/`,
-      ...cats.map((c) => `${baseUrl}/#shop?category=${encodeURIComponent(c.slug)}`),
-      ...prods.map((p) => `${baseUrl}/#product/${encodeURIComponent(p.slug || p.id)}`),
-    ];
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
-      .map((loc) => `  <url><loc>${loc}</loc></url>`)
-      .join('\n')}\n</urlset>`;
-    res.type('application/xml').send(xml);
-  } catch (err) {
-    sendError(res, 500, 'Failed to generate sitemap', err);
-  }
+app.get('/sitemap.xml', (_req, res) => {
+  // Only include valid, publicly accessible, canonical non-hash routes.
+  // Storefront sub-views (shop, products, info pages) currently use hash routing
+  // in src/App.tsx, so only the root URL is a distinct canonical HTTP page.
+  const urls = [`${CANONICAL_SITE_URL}/`];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+    .map((loc) => `  <url><loc>${loc}</loc></url>`)
+    .join('\n')}\n</urlset>`;
+  res.type('application/xml').send(xml);
 });
 
 // ---------- Public Health & Bootstrap ----------
