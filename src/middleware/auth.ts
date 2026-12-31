@@ -23,6 +23,9 @@ const CONFIGURED_ADMIN_EMAIL = (
   .toLowerCase();
 
 // Use SESSION_SECRET when configured, otherwise generate a strong ephemeral 256-bit key per server boot.
+if (!process.env['SESSION_SECRET'] && process.env['NODE_ENV'] === 'production') {
+  console.warn('[Auth] SESSION_SECRET is not set; using an ephemeral key. Set SESSION_SECRET on Render so sessions survive restarts.');
+}
 const SESSION_SIGNING_KEY: Buffer = process.env['SESSION_SECRET']
   ? crypto.createHash('sha256').update(process.env['SESSION_SECRET']).digest()
   : crypto.randomBytes(32);

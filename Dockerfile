@@ -2,17 +2,18 @@ FROM node:22-slim
 
 WORKDIR /app
 
-# Install native build/runtime libs needed by sharp (WebP conversion, resizing, thumbnails)
+# Runtime certs & libs for outbound TLS (Neon PostgreSQL, Firebase certs, Gemini API) and sharp
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json bun.lock* ./
-RUN npm install --omit=dev=false
+# Include devDependencies so tsx and vite are available for production build & start
+RUN npm install --include=dev
 
 COPY . .
 
-# Build frontend assets (also available when serving directly without Cloudflare)
+# Build frontend assets (also served directly if accessed without Cloudflare)
 RUN npm run build
 
 ENV NODE_ENV=production

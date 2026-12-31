@@ -26,8 +26,11 @@ function shouldProxy(pathname: string): boolean {
 }
 
 function buildUpstreamUrl(requestUrl: URL, backendOrigin: string): URL {
-  const base = backendOrigin.trim().replace(/\/+$/, '');
-  return new URL(`${base}${requestUrl.pathname}${requestUrl.search}`);
+  const parsed = new URL(backendOrigin.trim());
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Unsupported BACKEND_ORIGIN protocol');
+  }
+  return new URL(`${parsed.origin}${requestUrl.pathname}${requestUrl.search}`);
 }
 
 async function proxyToBackend(request: Request, requestUrl: URL, env: Env): Promise<Response> {
@@ -47,12 +50,16 @@ async function proxyToBackend(request: Request, requestUrl: URL, env: Env): Prom
     upstreamUrl = buildUpstreamUrl(requestUrl, origin);
   } catch {
     return jsonResponse(
-      { error: 'BACKEND_ORIGIN is not a valid URL. Use https://your-backend-host.com without a trailing path.' },
+      { error: 'BACKEND_ORIGIN is not a valid http/https URL. Example: https://vyraan-api.onrender.com' },
       500
     );
   }
 
   const headers = new Headers(request.headers);
+  const clientIp = request.headers.get('cf-connecting-ip');
+  if (clientIp && !headers.has('x-forwarded-for')) {
+    headers.set('x-forwarded-for', clientIp);
+  }
   headers.set('x-forwarded-host', requestUrl.host);
   headers.set('x-forwarded-proto', requestUrl.protocol.replace(':', ''));
   headers.delete('host');

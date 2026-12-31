@@ -584,7 +584,19 @@ app.get('/sitemap.xml', async (_req, res) => {
 
 // ---------- Public Health & Bootstrap ----------
 app.get('/api/health', async (_req, res) => {
-  res.json({ ok: true, integrations: await buildIntegrationFlags() });
+  let dbOk = false;
+  try {
+    await db.execute(sql`SELECT 1`);
+    dbOk = true;
+  } catch (err) {
+    console.error('[Health] Database ping failed:', err instanceof Error ? err.message : err);
+  }
+  const integrations = await buildIntegrationFlags();
+  res.status(dbOk ? 200 : 503).json({
+    ok: dbOk,
+    dbOk,
+    integrations,
+  });
 });
 
 app.get('/api/bootstrap', async (_req, res) => {
