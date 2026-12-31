@@ -1,5 +1,6 @@
 import { Download, Plus, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
+import { FASHION_IMAGES } from '../../data/fashion';
 import { ASSETS } from '../../data/seed';
 import { type IntegrationFlags } from '../../services/api';
 import {
@@ -24,6 +25,10 @@ export function AdminHomepageEditor({
   onNotify: (msg: string) => void;
 }) {
   const [form, setForm] = useState<HomepageSettings>(homepage);
+
+  useEffect(() => {
+    setForm(homepage);
+  }, [homepage]);
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
@@ -185,7 +190,7 @@ export function AdminBanners({
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [target, setTarget] = useState('all');
-  const [image, setImage] = useState(ASSETS.catMobile);
+  const [image, setImage] = useState<string>(FASHION_IMAGES.clothingEdit);
 
   const handleAdd = (e: FormEvent) => {
     e.preventDefault();
@@ -323,6 +328,10 @@ export function AdminBrandSettings({
   onNotify: (msg: string) => void;
 }) {
   const [form, setForm] = useState<BrandSettings>(brand);
+
+  useEffect(() => {
+    setForm(brand);
+  }, [brand]);
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
@@ -512,6 +521,10 @@ export function AdminWebsiteSettings({
   const [form, setForm] = useState<WebsiteSettings>(website);
   const [confirmRefresh, setConfirmRefresh] = useState(false);
 
+  useEffect(() => {
+    setForm(website);
+  }, [website]);
+
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
     onUpdate({
@@ -519,71 +532,208 @@ export function AdminWebsiteSettings({
       freeShippingThreshold: Math.max(0, Number(form.freeShippingThreshold)),
       flatShippingFee: Math.max(0, Number(form.flatShippingFee)),
     });
-    onNotify('Website settings saved to PostgreSQL.');
+    onNotify('All website settings saved live to database.');
   };
 
   return (
     <div className="space-y-6 animate-vyraan-in max-w-3xl">
       <div>
-        <h1 className="font-display text-3xl font-semibold text-[#101828] dark:text-zinc-100">Website Settings</h1>
+        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#101828] dark:text-zinc-100">
+          Website Settings (A–Z Control)
+        </h1>
         <p className="mt-1 text-sm text-[#667085] dark:text-zinc-400">
-          Configure shipping rules, COD availability, and check connected payment and server integrations.
+          Control shipping, checkout, footer copyright, Ask AI assistant, mobile navigation, widgets, and global notices.
         </p>
       </div>
 
       <form
         onSubmit={handleSave}
-        className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4 text-xs"
+        className="space-y-6 text-xs"
       >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {/* Checkout & Shipping */}
+        <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 sm:p-6 space-y-4">
+          <h2 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">
+            Checkout, Shipping &amp; Tax
+          </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block font-medium text-[#667085] dark:text-zinc-400">
+                Free Shipping Threshold (INR)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={form.freeShippingThreshold}
+                onChange={(e) =>
+                  setForm({ ...form, freeShippingThreshold: Number(e.target.value) })
+                }
+                className="mt-1 h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 font-mono-tabular"
+              />
+            </div>
+            <div>
+              <label className="block font-medium text-[#667085] dark:text-zinc-400">Flat Shipping Fee (INR)</label>
+              <input
+                type="number"
+                min={0}
+                value={form.flatShippingFee}
+                onChange={(e) => setForm({ ...form, flatShippingFee: Number(e.target.value) })}
+                className="mt-1 h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 font-mono-tabular"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Checkout Tax Note</label>
+            <input
+              value={form.gstNote}
+              onChange={(e) => setForm({ ...form, gstNote: e.target.value })}
+              className="mt-1 h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+            />
+          </div>
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#101828] dark:text-zinc-100">
+            <input
+              type="checkbox"
+              checked={form.enableCOD}
+              onChange={(e) => setForm({ ...form, enableCOD: e.target.checked })}
+              className="h-4 w-4 accent-[#101828]"
+            />
+            Enable Cash on Delivery (COD) at checkout
+          </label>
+        </div>
+
+        {/* Footer & Copyright Control */}
+        <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 sm:p-6 space-y-4">
+          <h2 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">
+            Footer &amp; Copyright Control
+          </h2>
           <div>
             <label className="block font-medium text-[#667085] dark:text-zinc-400">
-              Free Shipping Threshold (INR)
+              Copyright Text
             </label>
             <input
-              type="number"
-              min={0}
-              value={form.freeShippingThreshold}
-              onChange={(e) =>
-                setForm({ ...form, freeShippingThreshold: Number(e.target.value) })
-              }
-              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 font-mono-tabular"
+              value={form.footerCopyright ?? '© 2027 VYRAAN. All rights reserved.'}
+              onChange={(e) => setForm({ ...form, footerCopyright: e.target.value })}
+              placeholder="© 2027 VYRAAN. All rights reserved."
+              className="mt-1 h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
             />
           </div>
           <div>
-            <label className="block font-medium text-[#667085] dark:text-zinc-400">Flat Shipping Fee (INR)</label>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">
+              Footer Brand Description
+            </label>
+            <textarea
+              rows={2}
+              value={form.footerDescription ?? ''}
+              onChange={(e) => setForm({ ...form, footerDescription: e.target.value })}
+              className="mt-1 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 p-3"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">
+              Footer Payment Line
+            </label>
             <input
-              type="number"
-              min={0}
-              value={form.flatShippingFee}
-              onChange={(e) => setForm({ ...form, flatShippingFee: Number(e.target.value) })}
-              className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3 font-mono-tabular"
+              value={form.footerPaymentNote ?? ''}
+              onChange={(e) => setForm({ ...form, footerPaymentNote: e.target.value })}
+              className="mt-1 h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
             />
           </div>
         </div>
-        <div>
-          <label className="block font-medium text-[#667085] dark:text-zinc-400">Checkout Tax Note</label>
-          <input
-            value={form.gstNote}
-            onChange={(e) => setForm({ ...form, gstNote: e.target.value })}
-            className="mt-1 h-9 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
-          />
+
+        {/* Ask AI Assistant Control */}
+        <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">
+              Ask AI Shopping Assistant
+            </h2>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#101828] dark:text-zinc-100">
+              <input
+                type="checkbox"
+                checked={form.askAiEnabled !== false}
+                onChange={(e) => setForm({ ...form, askAiEnabled: e.target.checked })}
+                className="h-4 w-4 accent-[#2563FF]"
+              />
+              Enabled
+            </label>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block font-medium text-[#667085] dark:text-zinc-400">Assistant Title</label>
+              <input
+                value={form.askAiTitle ?? 'Ask VYRAAN AI'}
+                onChange={(e) => setForm({ ...form, askAiTitle: e.target.value })}
+                className="mt-1 h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+              />
+            </div>
+            <div>
+              <label className="block font-medium text-[#667085] dark:text-zinc-400">Input Placeholder</label>
+              <input
+                value={form.askAiPlaceholder ?? 'Ask in English or Hinglish...'}
+                onChange={(e) => setForm({ ...form, askAiPlaceholder: e.target.value })}
+                className="mt-1 h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">Welcome Greeting</label>
+            <textarea
+              rows={2}
+              value={form.askAiGreeting ?? ''}
+              onChange={(e) => setForm({ ...form, askAiGreeting: e.target.value })}
+              className="mt-1 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 p-3"
+            />
+          </div>
         </div>
-        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#101828] dark:text-zinc-100">
-          <input
-            type="checkbox"
-            checked={form.enableCOD}
-            onChange={(e) => setForm({ ...form, enableCOD: e.target.checked })}
-            className="h-4 w-4 accent-[#101828]"
-          />
-          Enable Cash on Delivery (COD) at checkout
-        </label>
-        <div className="pt-2">
+
+        {/* Mobile & Global Notice Control */}
+        <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 sm:p-6 space-y-4">
+          <h2 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">
+            Mobile Navigation, Widgets &amp; Notice Bar
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 px-4 py-3 font-medium text-[#101828] dark:text-zinc-100">
+              <span>Mobile Bottom Navigation</span>
+              <input
+                type="checkbox"
+                checked={form.mobileBottomNavEnabled !== false}
+                onChange={(e) => setForm({ ...form, mobileBottomNavEnabled: e.target.checked })}
+                className="h-4 w-4 accent-[#2563FF]"
+              />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 px-4 py-3 font-medium text-[#101828] dark:text-zinc-100">
+              <span>Floating Support Button</span>
+              <input
+                type="checkbox"
+                checked={form.supportWidgetEnabled !== false}
+                onChange={(e) => setForm({ ...form, supportWidgetEnabled: e.target.checked })}
+                className="h-4 w-4 accent-[#2563FF]"
+              />
+            </label>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#101828] dark:text-zinc-100">
+            <input
+              type="checkbox"
+              checked={Boolean(form.maintenanceMode)}
+              onChange={(e) => setForm({ ...form, maintenanceMode: e.target.checked })}
+              className="h-4 w-4 accent-[#2563FF]"
+            />
+            Show Global Storefront Notice Banner
+          </label>
+          {form.maintenanceMode && (
+            <input
+              value={form.maintenanceMessage ?? ''}
+              onChange={(e) => setForm({ ...form, maintenanceMessage: e.target.value })}
+              placeholder="e.g., Festive dispatch schedule: Orders ship within 24 hours."
+              className="h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 px-3"
+            />
+          )}
+        </div>
+
+        <div className="pt-1">
           <button
             type="submit"
-            className="rounded-lg bg-[#101828] dark:bg-[#2563FF] px-5 py-2.5 font-semibold text-white hover:bg-[#1E293B] dark:hover:bg-[#1D4ED8]"
+            className="w-full sm:w-auto rounded-lg bg-[#101828] dark:bg-[#2563FF] px-6 py-3 text-xs font-bold text-white hover:bg-[#1E293B] dark:hover:bg-[#1D4ED8]"
           >
-            Save Settings
+            Save All Website Settings
           </button>
         </div>
       </form>

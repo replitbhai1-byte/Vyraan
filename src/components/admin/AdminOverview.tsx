@@ -90,6 +90,7 @@ export function AdminOverview({
       .filter((o) => o.status !== 'Cancelled')
       .forEach((ord) => {
         ord.items.forEach((item) => {
+          if (!item.productId) return;
           const prev = units.get(item.productId) ?? { qty: 0, revenue: 0 };
           units.set(item.productId, {
             qty: prev.qty + item.quantity,

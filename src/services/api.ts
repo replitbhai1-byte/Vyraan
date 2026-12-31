@@ -547,7 +547,7 @@ export interface OrderDTO {
   note?: string;
   createdAt: string;
   items: {
-    productId: string;
+    productId: string | null;
     name: string;
     sku?: string;
     price: number;

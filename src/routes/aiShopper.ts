@@ -83,6 +83,40 @@ interface CachedStoreSnapshot {
 const CACHE_TTL_MS = 30_000;
 let snapshotCache: CachedStoreSnapshot | null = null;
 
+interface CachedAiResponse {
+  fetchedAt: number;
+  payload: Record<string, unknown>;
+}
+const AI_RESPONSE_CACHE_TTL_MS = 60_000;
+const aiResponseCache = new Map<string, CachedAiResponse>();
+
+function isInstantPolicyQuery(text: string): boolean {
+  const q = text.toLowerCase();
+  if (/\b(track|status|where is my order|awb|courier|kaha hai)\b/.test(q)) return true;
+  if (/\b(upi|gpay|phonepe|paytm|bhim|cod|cash on delivery|payment|pay|kaise pay)\b/.test(q)) return true;
+  if (/\b(ship|shipping|delivery|free delivery|charges|charge|kitna time)\b/.test(q)) return true;
+  if (/\b(return|refund|exchange|replace|damage|defective|wrong item|policy|wapas)\b/.test(q)) return true;
+  if (/\b(contact|email|support|help|complaint|talk)\b/.test(q)) return true;
+  if (/^\s*(hi|hello|hey|namaste|hii|yo|hola)[!.,\s]*$/i.test(text)) return true;
+  return false;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`AI timeout after ${ms}ms`)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function getStoreSnapshot(): Promise<CachedStoreSnapshot> {
   const now = Date.now();
   if (snapshotCache && now - snapshotCache.fetchedAt < CACHE_TTL_MS) {
@@ -178,15 +212,208 @@ async function getStoreSnapshot(): Promise<CachedStoreSnapshot> {
 }
 
 const DEFAULT_FOLLOW_UPS = [
-  'Best sellers dikhao',
-  'Under ₹999 products',
+  "Men's collection dikhao",
+  "Women's collection dikhao",
+  'Accessories dikhao',
   'Shipping & return policy',
-  'UPI & COD payment help',
 ];
+
+function isHinglishQuery(text: string): boolean {
+  return /\b(dikhao|batao|btao|hai|kya|kaise|kitna|kitne|accha|achha|sasta|mehnga|chahiye|milega|hoga|aur|bhai|mere|mera|ko|ke|ki|aaj|sabse)\b/i.test(
+    text
+  );
+}
+
+function buildSmartFallbackReply(
+  query: string,
+  catalog: CatalogSnapshotItem[],
+  storeContext: PublicStoreContext
+) {
+  const q = query.toLowerCase();
+  const hi = isHinglishQuery(query);
+
+  const policyFollowUps = ['Track my order', 'UPI & COD payment help', "Men's collection", "Women's collection"];
+
+  if (/\b(track|status|where is my order|awb|courier|kaha hai)\b/.test(q)) {
+    return {
+      reply: hi
+        ? `Apna order track karne ke liye neeche "Track Order" page kholo aur Order ID enter karo. Wahan aapko live status aur courier details dikh jayengi.`
+        : `To track your order, open the Track Order page and enter your Order ID. You'll see live dispatch status and courier details right away.`,
+      products: [] as CatalogSnapshotItem[],
+      followUpSuggestions: ['Shipping fee', 'Return policy', 'Contact support', "Men's collection"],
+      filterHint: null as string | null,
+    };
+  }
+
+  if (/\b(upi|gpay|phonepe|paytm|bhim|cod|cash on delivery|payment|pay|kaise pay)\b/.test(q)) {
+    const methods = [
+      storeContext.directUpiEnabled ? 'Direct UPI QR (GPay, PhonePe, Paytm, BHIM)' : null,
+      storeContext.enableCOD ? 'Cash on Delivery (COD)' : null,
+    ].filter(Boolean);
+    const feeLine = storeContext.platformFeeEnabled
+      ? ` Flat ₹${storeContext.platformFeeAmount} platform fee applies.`
+      : '';
+    return {
+      reply: hi
+        ? `VYRAAN par aap ${methods.join(' ya ') || 'available checkout methods'} se pay kar sakte ho.${feeLine} ${storeContext.gstNote}`
+        : `You can pay on ${storeContext.storeName} using ${methods.join(' or ') || 'checkout options'}.${feeLine} ${storeContext.gstNote}`,
+      products: [] as CatalogSnapshotItem[],
+      followUpSuggestions: ['Shipping fee', 'Return policy', 'Track my order', 'Best sellers'],
+      filterHint: null as string | null,
+    };
+  }
+
+  if (/\b(ship|shipping|delivery|free delivery|charges|charge|kitna time)\b/.test(q)) {
+    return {
+      reply: hi
+        ? `₹${storeContext.freeShippingThreshold} ya usse zyada ke orders par FREE delivery hai. Usse kam orders par flat ₹${storeContext.flatShippingFee} shipping lagta hai. ${storeContext.gstNote}`
+        : `Orders of ₹${storeContext.freeShippingThreshold} or more ship FREE across India. Below that, a flat ₹${storeContext.flatShippingFee} shipping fee applies. ${storeContext.gstNote}`,
+      products: [] as CatalogSnapshotItem[],
+      followUpSuggestions: ['Return policy', 'UPI & COD payment help', 'New arrivals', 'Sale items'],
+      filterHint: null as string | null,
+    };
+  }
+
+  if (/\b(return|refund|exchange|replace|damage|defective|wrong item|policy|wapas)\b/.test(q)) {
+    return {
+      reply: hi
+        ? `${storeContext.returnPolicyHeadline}: ${storeContext.returnPolicySummary} Issue report karne ke liye Account → Orders → Report Issue par jao.`
+        : `${storeContext.returnPolicyHeadline}: ${storeContext.returnPolicySummary} You can submit a request via Account → Orders → Report Issue.`,
+      products: [] as CatalogSnapshotItem[],
+      followUpSuggestions: ['Track my order', 'Contact support', 'Shipping fee', 'Best sellers'],
+      filterHint: null as string | null,
+    };
+  }
+
+  if (/\b(contact|email|support|help|complaint|talk)\b/.test(q)) {
+    const email = storeContext.supportEmail || 'velaroux11@gmail.com';
+    return {
+      reply: hi
+        ? `Aap hume ${email} par email kar sakte ho ya Help & Support page se direct ticket raise kar sakte ho.`
+        : `You can reach ${storeContext.storeName} support at ${email} or raise a ticket on the Help & Support page.`,
+      products: [] as CatalogSnapshotItem[],
+      followUpSuggestions: ['Track my order', 'Return policy', 'UPI & COD payment help', 'New arrivals'],
+      filterHint: null as string | null,
+    };
+  }
+
+  // Catalog matching (strictly live published PostgreSQL rows)
+  let filtered = [...catalog];
+  const wantsMen = /\b(men|mens|man|male|boy|boys|him|gent)\b/.test(q) && !/\bwomen|womens|female|girl|her\b/.test(q);
+  const wantsWomen = /\b(women|womens|woman|female|girl|girls|her|lady|ladies)\b/.test(q);
+  const wantsAccessories = /\b(accessor|bag|wallet|belt|cap|sunglass|watch|jewell|scarf)\b/.test(q);
+  const wantsClothing = /\b(cloth|wear|shirt|t-shirt|tshirt|tee|hoodie|sweatshirt|jacket|jean|trouser|pant|short|dress|top|knit|ethnic|kurta|outfit)\b/.test(q);
+  const wantsNew = /\b(new|latest|fresh|just in)\b/.test(q);
+  const wantsSale = /\b(sale|discount|offer|deal|drop|price drop|sasta|cheap)\b/.test(q);
+  const priceMatch = q.match(/(?:under|below|less than|upto|up to|max|₹|rs\.?)\s*(\d{2,6})/i) || q.match(/(\d{3,6})\s*(?:ke niche|se kam|under)/i);
+  const maxPrice = priceMatch ? Number(priceMatch[1]) : null;
+
+  if (wantsMen) filtered = filtered.filter((p) => p.gender === 'men' || p.gender === 'unisex');
+  if (wantsWomen) filtered = filtered.filter((p) => p.gender === 'women' || p.gender === 'unisex');
+  if (wantsAccessories) {
+    filtered = filtered.filter((p) => p.category.toLowerCase().includes('accessor'));
+  } else if (wantsClothing) {
+    filtered = filtered.filter((p) => p.category.toLowerCase().includes('cloth'));
+  }
+  if (wantsNew) {
+    const news = filtered.filter((p) => p.newArrival);
+    if (news.length > 0) filtered = news;
+  }
+  if (wantsSale) {
+    const deals = filtered.filter((p) => p.mrp > p.price);
+    if (deals.length > 0) filtered = deals;
+  }
+  if (maxPrice && Number.isFinite(maxPrice)) {
+    filtered = filtered.filter((p) => p.price <= maxPrice);
+  }
+
+  // Keyword match refinement
+  const stopWords = new Set(['show', 'me', 'best', 'find', 'want', 'need', 'the', 'for', 'and', 'with', 'in', 'on', 'a', 'an', 'dikhao', 'batao', 'kya', 'hai', 'under', 'below', 'from', 'vyraan', 'collection', 'products', 'product', 'item', 'items', 'ke', 'ka', 'ki', 'aaj', 'sabse', 'accha']);
+  const tokens = q
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 3 && !stopWords.has(t));
+
+  if (tokens.length > 0 && filtered.length > 0) {
+    const scored = filtered
+      .map((p) => {
+        const hay = `${p.name} ${p.category} ${p.subcategory} ${p.brand} ${p.gender} ${p.description} ${p.colors.join(' ')} ${p.tags.join(' ')}`.toLowerCase();
+        const score = tokens.reduce((acc, tok) => acc + (hay.includes(tok) ? 1 : 0), 0);
+        return { p, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || b.p.stock - a.p.stock);
+    if (scored.length > 0) {
+      filtered = scored.map((x) => x.p);
+    }
+  }
+
+  const matched = filtered.slice(0, 6);
+  const label = wantsMen
+    ? "Men's"
+    : wantsWomen
+      ? "Women's"
+      : wantsAccessories
+        ? 'Accessories'
+        : wantsClothing
+          ? 'Clothing'
+          : wantsSale
+            ? 'Sale'
+            : wantsNew
+              ? 'New Arrivals'
+              : 'live';
+
+  if (/\b(hi|hello|hey|namaste|hii|yo|hola)\b/.test(q) && tokens.length <= 1 && matched.length === 0) {
+    return {
+      reply: hi
+        ? `Namaste! Main ${storeContext.storeName} AI Assistant hoon. Men's/Women's clothing, accessories, price range, shipping ya order tracking ke baare mein kuch bhi poochho!`
+        : `Welcome to ${storeContext.storeName}! Ask me about Men's & Women's clothing, accessories, prices, shipping, returns, or order tracking.`,
+      products: catalog.slice(0, 4),
+      followUpSuggestions: DEFAULT_FOLLOW_UPS,
+      filterHint: null as string | null,
+    };
+  }
+
+  if (matched.length > 0) {
+    const hintParts = [wantsMen ? 'men' : wantsWomen ? 'women' : '', wantsAccessories ? 'accessories' : wantsClothing ? 'clothing' : ''].filter(Boolean);
+    return {
+      reply: hi
+        ? `Yeh rahe ${storeContext.storeName} ke best ${label} live products${maxPrice ? ` ₹${maxPrice} ke andar` : ''}! Neeche se direct View ya Add to Bag kar sakte ho.`
+        : `Here ${matched.length === 1 ? 'is the top' : `are ${matched.length}`} ${label} ${matched.length === 1 ? 'match' : 'matches'}${maxPrice ? ` under ₹${maxPrice}` : ''} currently live on ${storeContext.storeName}.`,
+      products: matched,
+      followUpSuggestions: wantsMen
+        ? ["Women's collection", 'Accessories dikhao', 'UPI & COD payment help', 'Shipping fee']
+        : wantsWomen
+          ? ["Men's collection", 'Accessories dikhao', 'UPI & COD payment help', 'Shipping fee']
+          : policyFollowUps,
+      filterHint: hintParts.length > 0 ? hintParts.join(' ') : null,
+    };
+  }
+
+  if (catalog.length === 0) {
+    return {
+      reply: hi
+        ? `Abhi humare live catalog mein koi published product nahi hai. Jald hi naye fashion items add honge — tab tak aap shipping, return policy ya UPI/COD ke baare mein poochh sakte ho!`
+        : `There are currently no published products live in our catalog. New fashion items will be added soon — meanwhile, feel free to ask about shipping, returns, or UPI/COD!`,
+      products: [] as CatalogSnapshotItem[],
+      followUpSuggestions: ['UPI & COD payment help', 'Shipping fee', 'Return policy', 'Contact support'],
+      filterHint: null as string | null,
+    };
+  }
+
+  return {
+    reply: hi
+      ? `Abhi exact "${query}" match nahi mila, par aap humare live published products check kar sakte ho ya shipping/UPI/returns ke baare mein poochh sakte ho.`
+      : `I couldn't find an exact match for "${query}" right now. Try browsing our live collection below or ask about shipping, returns, or UPI/COD.`,
+    products: catalog.slice(0, 4),
+    followUpSuggestions: DEFAULT_FOLLOW_UPS,
+    filterHint: null as string | null,
+  };
+}
 
 aiShopperRouter.post('/shopper', async (req, res) => {
   const ip = String(req.ip || req.socket.remoteAddress || 'anon');
-  if (!checkShopperRateLimit(ip, 30, 60_000)) {
+  if (!checkShopperRateLimit(ip, 60, 60_000)) {
     res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' });
     return;
   }
@@ -197,17 +424,76 @@ aiShopperRouter.post('/shopper', async (req, res) => {
     return;
   }
 
+  let catalog: CatalogSnapshotItem[] = [];
+  let storeContext: PublicStoreContext;
+  try {
+    const snap = await getStoreSnapshot();
+    catalog = snap.catalog;
+    storeContext = snap.storeContext;
+  } catch (err) {
+    console.error('[AI Shopper] Snapshot error:', err instanceof Error ? err.message : String(err));
+    res.status(503).json({ error: 'Store catalog is temporarily unavailable. Please try again.' });
+    return;
+  }
+
+  const mapOut = (list: CatalogSnapshotItem[]) =>
+    list.map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      categoryName: p.category,
+      brandName: p.brand,
+      price: p.price,
+      mrp: p.mrp,
+      stock: p.stock,
+      rating: p.rating,
+      image: p.image,
+      artworkKey: p.artworkKey,
+      colors: p.colors,
+      sizes: p.sizes,
+    }));
+
+  const cacheKey =
+    parsed.data.history.length === 0 ? parsed.data.query.toLowerCase().replace(/\s+/g, ' ').trim() : '';
+
+  const sendFallback = () => {
+    const fb = buildSmartFallbackReply(parsed.data.query, catalog, storeContext);
+    const payload = {
+      reply: fb.reply,
+      products: mapOut(fb.products),
+      followUpSuggestions: fb.followUpSuggestions,
+      filterHint: fb.filterHint,
+      totalCatalogChecked: catalog.length,
+    };
+    if (cacheKey) {
+      if (aiResponseCache.size > 300) aiResponseCache.clear();
+      aiResponseCache.set(cacheKey, { fetchedAt: Date.now(), payload });
+    }
+    res.json(payload);
+  };
+
+  // Serve instant deterministic answers for policy/tracking/payment/greetings
+  if (isInstantPolicyQuery(parsed.data.query)) {
+    sendFallback();
+    return;
+  }
+
+  // Serve instant cached answer for repeated single-turn queries
+  if (cacheKey) {
+    const cached = aiResponseCache.get(cacheKey);
+    if (cached && Date.now() - cached.fetchedAt < AI_RESPONSE_CACHE_TTL_MS) {
+      res.json(cached.payload);
+      return;
+    }
+  }
+
   const apiKey = process.env['GEMINI_API_KEY'];
-  if (!apiKey) {
-    res.status(503).json({
-      error:
-        'VYRAAN AI Personal Shopper requires GEMINI_API_KEY to be attached in Settings → Secrets.',
-    });
+  if (!apiKey || catalog.length === 0) {
+    sendFallback();
     return;
   }
 
   try {
-    const { catalog, storeContext } = await getStoreSnapshot();
 
     const ai = new GoogleGenAI({
       apiKey,
@@ -250,34 +536,37 @@ aiShopperRouter.post('/shopper', async (req, res) => {
       '4. LANGUAGE MATCH: Reply in friendly Hinglish if the customer writes in Hindi/Hinglish; otherwise reply in crisp, friendly English. Keep `reply` fast to read (2–3 short sentences max).\n' +
       '5. FOLLOW-UPS: Always return 3–4 short, clickable `followUpSuggestions` tailored to VYRAAN shopping and policies.';
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      system_instruction: systemInstruction,
-      input:
-        `Public VYRAAN Store Policy:\n${JSON.stringify(storeContext)}\n\n` +
-        `Live VYRAAN Catalog (${compactCatalog.length} published products):\n${JSON.stringify(compactCatalog)}` +
-        `${historyText}\n\nCustomer question: ${parsed.data.query}`,
-      generation_config: { thinking_level: 'minimal' },
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            reply: { type: 'string' },
-            recommendedProductIds: { type: 'array', items: { type: 'string' } },
-            followUpSuggestions: { type: 'array', items: { type: 'string' } },
-            suggestedSearchQuery: { type: 'string' },
+    const interaction = await withTimeout(
+      ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction: systemInstruction,
+        input:
+          `Public VYRAAN Store Policy:\n${JSON.stringify(storeContext)}\n\n` +
+          `Live VYRAAN Catalog (${compactCatalog.length} published products):\n${JSON.stringify(compactCatalog)}` +
+          `${historyText}\n\nCustomer question: ${parsed.data.query}`,
+        generation_config: { thinking_level: 'minimal' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              reply: { type: 'string' },
+              recommendedProductIds: { type: 'array', items: { type: 'string' } },
+              followUpSuggestions: { type: 'array', items: { type: 'string' } },
+              suggestedSearchQuery: { type: 'string' },
+            },
+            required: ['reply', 'recommendedProductIds', 'followUpSuggestions'],
           },
-          required: ['reply', 'recommendedProductIds', 'followUpSuggestions'],
         },
-      },
-    });
+      }),
+      7000
+    );
 
     const rawText = (interaction.output_text || '').trim();
     if (!rawText) {
-      res.status(502).json({ error: 'The AI assistant returned an empty response. Please try again.' });
+      sendFallback();
       return;
     }
 
@@ -290,7 +579,7 @@ aiShopperRouter.post('/shopper', async (req, res) => {
     try {
       structured = JSON.parse(rawText);
     } catch {
-      res.status(502).json({ error: 'Could not parse AI response. Please rephrase and try again.' });
+      sendFallback();
       return;
     }
 
@@ -318,50 +607,27 @@ aiShopperRouter.post('/shopper', async (req, res) => {
       .filter(Boolean)
       .slice(0, 4);
 
-    res.json({
+    const payload = {
       reply:
         typeof structured.reply === 'string' && structured.reply.trim()
           ? structured.reply.trim()
           : 'Here are the best live matches from VYRAAN.',
-      products: matchedProducts.map((p) => ({
-        id: p.id,
-        slug: p.slug,
-        name: p.name,
-        categoryName: p.category,
-        brandName: p.brand,
-        price: p.price,
-        mrp: p.mrp,
-        stock: p.stock,
-        rating: p.rating,
-        image: p.image,
-        artworkKey: p.artworkKey,
-        colors: p.colors,
-        sizes: p.sizes,
-      })),
+      products: mapOut(matchedProducts),
       followUpSuggestions: followUps.length > 0 ? followUps : DEFAULT_FOLLOW_UPS,
       filterHint:
         typeof structured.suggestedSearchQuery === 'string' && structured.suggestedSearchQuery.trim()
           ? structured.suggestedSearchQuery.trim()
           : null,
       totalCatalogChecked: catalog.length,
-    });
+    };
+    if (cacheKey) {
+      if (aiResponseCache.size > 300) aiResponseCache.clear();
+      aiResponseCache.set(cacheKey, { fetchedAt: Date.now(), payload });
+    }
+    res.json(payload);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    console.error('[AI Shopper] Gemini error:', msg);
-    if (msg.includes('429') || msg.toLowerCase().includes('resource_exhausted')) {
-      res.status(429).json({
-        error: 'AI assistant quota reached right now. Please try again shortly.',
-      });
-      return;
-    }
-    if (msg.includes('403') || msg.toLowerCase().includes('api_key_invalid') || msg.includes('PERMISSION_DENIED')) {
-      res.status(503).json({
-        error: 'Please check your GEMINI_API_KEY configuration in Settings → Secrets.',
-      });
-      return;
-    }
-    res.status(502).json({
-      error: 'VYRAAN AI assistant is temporarily unavailable. Please try again.',
-    });
+    console.error('[AI Shopper] Gemini error (serving live-catalog fallback):', msg);
+    sendFallback();
   }
 });

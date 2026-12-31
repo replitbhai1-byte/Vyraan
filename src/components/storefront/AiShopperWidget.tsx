@@ -1,8 +1,12 @@
 import {
   AlertCircle,
+  Check,
+  Copy,
+  Headphones,
   Loader2,
   Mic,
   MicOff,
+  PackageSearch,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -10,10 +14,10 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { FormEvent, useRef, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { formatINR } from '../../data/seed';
 import { api } from '../../services/api';
-import { ArtworkKey, StorefrontRoute } from '../../types';
+import { ArtworkKey, StorefrontRoute, WebsiteSettings } from '../../types';
 import { ProductArtwork } from '../ui/ProductArtwork';
 
 interface MatchedProduct {
@@ -53,6 +57,8 @@ interface BrowserSpeechRecognition {
   stop: () => void;
 }
 
+const CHAT_STORAGE_KEY = 'vyraan_ai_chat_v2';
+
 function getSpeechRecognitionCtor(): (new () => BrowserSpeechRecognition) | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as {
@@ -63,32 +69,37 @@ function getSpeechRecognitionCtor(): (new () => BrowserSpeechRecognition) | null
 }
 
 const STARTER_PROMPTS = [
-  'Best in-stock products right now',
-  'Show trending deals under ₹999',
-  'Gift ideas under ₹2000',
-  'Black casual outfit under ₹1500',
+  "Men's collection dikhao",
+  "Women's collection dikhao",
+  'Accessories under ₹1500',
   'New arrivals on VYRAAN',
-  'How do I pay with UPI QR or COD?',
+  'Sale & best deals right now',
+  'UPI QR ya COD kaise pay kare?',
   'Free shipping & delivery charges',
   'Return & replacement policy',
-  'How can I track my order?',
+  'How do I track my order?',
   'Aaj ka sabse accha product dikhao',
 ];
 
 const QUICK_STRIP_PROMPTS = [
-  'Best sellers',
-  'Under ₹999',
+  'Men',
+  'Women',
+  'Clothing',
+  'Accessories',
+  'New arrivals',
+  'Sale',
   'UPI & COD',
   'Shipping fee',
-  'Return policy',
   'Track order',
-  'New arrivals',
+  'Return policy',
 ];
 
 export function AiShopperWidget({
+  website,
   onNavigate,
   onAddToCart,
 }: {
+  website?: WebsiteSettings;
   onNavigate: (route: StorefrontRoute) => void;
   onAddToCart: (productId: string, qty?: number) => void;
 }) {
@@ -97,14 +108,57 @@ export function AiShopperWidget({
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    try {
+      const saved = sessionStorage.getItem(CHAT_STORAGE_KEY);
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed.slice(-20) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const aiTitle = website?.askAiTitle?.trim() || 'Ask VYRAAN AI';
+  const aiGreeting =
+    website?.askAiGreeting?.trim() ||
+    'Ask me in English or Hinglish for Men & Women outfits, accessories, prices, UPI/COD, shipping, returns, or order tracking.';
+  const aiPlaceholder = website?.askAiPlaceholder?.trim() || 'Ask in English or Hinglish...';
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages.slice(-20)));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    if (window.innerWidth < 1024) {
+      document.body.style.overflow = 'hidden';
+    }
+    const timer = window.setTimeout(() => {
+      endRef.current?.scrollIntoView({ behavior: 'auto' });
+    }, 60);
+    return () => {
+      window.clearTimeout(timer);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
+
+  if (website?.askAiEnabled === false) return null;
 
   const scrollToEnd = () => {
     window.setTimeout(() => {
       endRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 40);
+    }, 45);
   };
 
   const askAssistant = async (rawQuery: string) => {
@@ -147,7 +201,7 @@ export function AiShopperWidget({
           text:
             err instanceof Error
               ? err.message
-              : 'VYRAAN AI assistant is unavailable right now.',
+              : 'VYRAAN AI assistant is unavailable right now. Please try again.',
           error: true,
         },
       ]);
@@ -167,6 +221,18 @@ export function AiShopperWidget({
     setMessages([]);
     setInput('');
     setVoiceNotice('');
+    try {
+      sessionStorage.removeItem(CHAT_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    inputRef.current?.focus();
+  };
+
+  const handleCopy = (id: string, text: string) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedId(id);
+    window.setTimeout(() => setCopiedId(null), 1500);
   };
 
   const toggleVoice = () => {
@@ -207,27 +273,43 @@ export function AiShopperWidget({
     }
   };
 
+  const handleActionRoute = (route: StorefrontRoute) => {
+    setOpen(false);
+    onNavigate(route);
+  };
+
   return (
-    <div className="fixed bottom-36 right-4 z-40 lg:bottom-22 lg:right-6">
+    <>
       {open && (
         <div
-          className="mb-3 flex h-[540px] max-h-[calc(100vh-11.5rem)] w-[370px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border border-[#DCE4F0] bg-white shadow-[0_28px_70px_-20px_rgba(11,18,33,0.45)] animate-modal-pop"
+          className="fixed inset-0 z-50 bg-[#0B1221]/55 backdrop-blur-[2px] lg:hidden"
+          onClick={() => setOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {open && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-[60] flex h-[84dvh] flex-col overflow-hidden rounded-t-3xl border border-[#DCE4F0] bg-white shadow-[0_28px_70px_-20px_rgba(11,18,33,0.5)] animate-sheet-up lg:inset-x-auto lg:bottom-22 lg:right-6 lg:h-[580px] lg:max-h-[calc(100vh-7.5rem)] lg:w-[400px] lg:rounded-3xl lg:animate-modal-pop"
           role="dialog"
-          aria-label="VYRAAN AI Personal Shopper"
+          aria-label={aiTitle}
         >
+          {/* Mobile grab bar */}
+          <div className="flex justify-center bg-[#0B1221] pt-2 lg:hidden">
+            <span className="h-1 w-10 rounded-full bg-white/25" />
+          </div>
+
           {/* Header */}
           <div className="flex items-start justify-between bg-[#0B1221] px-5 py-3.5 text-white">
             <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2563FF] to-[#00C8FF]">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2563FF] to-[#00C8FF]">
                 <Sparkles className="h-4 w-4 text-white" />
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#00C8FF]">
-                  Instant VYRAAN Assistant
+                  Instant Fashion Stylist
                 </p>
-                <h3 className="font-display text-base font-bold leading-tight">
-                  Ask VYRAAN AI
-                </h3>
+                <h3 className="font-display text-base font-bold leading-tight">{aiTitle}</h3>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -237,20 +319,52 @@ export function AiShopperWidget({
                   onClick={handleResetChat}
                   aria-label="Start new chat"
                   title="New chat"
-                  className="rounded-full p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                  className="rounded-full p-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-4 w-4" />
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close AI Personal Shopper"
-                className="rounded-full p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                className="rounded-full p-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+          </div>
+
+          {/* Quick shortcut pills */}
+          <div className="flex items-center gap-2 border-b border-[#E6ECF5] bg-white px-4 py-2 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => handleActionRoute({ view: 'shop', gender: 'men' })}
+              className="shrink-0 rounded-full border border-[#DCE4F0] px-2.5 py-1 text-[#101828] hover:border-[#101828]"
+            >
+              Men
+            </button>
+            <button
+              type="button"
+              onClick={() => handleActionRoute({ view: 'shop', gender: 'women' })}
+              className="shrink-0 rounded-full border border-[#DCE4F0] px-2.5 py-1 text-[#101828] hover:border-[#101828]"
+            >
+              Women
+            </button>
+            <button
+              type="button"
+              onClick={() => handleActionRoute({ view: 'track-order' })}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#DCE4F0] px-2.5 py-1 text-[#475569] hover:border-[#2563FF] hover:text-[#2563FF]"
+            >
+              <PackageSearch className="h-3 w-3" /> Track
+            </button>
+            <button
+              type="button"
+              onClick={() => handleActionRoute({ view: 'support' })}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#DCE4F0] px-2.5 py-1 text-[#475569] hover:border-[#2563FF] hover:text-[#2563FF]"
+            >
+              <Headphones className="h-3 w-3" /> Help
+            </button>
           </div>
 
           {/* Messages */}
@@ -258,26 +372,24 @@ export function AiShopperWidget({
             {messages.length === 0 ? (
               <div className="space-y-3">
                 <div className="rounded-2xl border border-[#E6ECF5] bg-white p-3.5 text-xs leading-relaxed text-[#475569]">
-                  Ask anything about <strong className="text-[#101828]">VYRAAN</strong> in English or
-                  Hinglish — live products, prices, offers, UPI/COD, shipping, returns, or order
-                  tracking.
+                  {aiGreeting}
                   <div className="mt-2 flex items-center gap-1.5 text-[10.5px] font-medium text-emerald-700">
                     <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                    <span>Private &amp; safe — answers only from public VYRAAN info.</span>
+                    <span>Instant answers from live VYRAAN catalog &amp; policies.</span>
                   </div>
                 </div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">
-                  Try Asking
+                  Frequently Asked
                 </p>
-                <div className="grid grid-cols-1 gap-1.5">
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-1">
                   {STARTER_PROMPTS.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
                       onClick={() => void askAssistant(prompt)}
-                      className="block w-full rounded-xl border border-[#DCE4F0] bg-white px-3 py-2 text-left text-xs font-medium text-[#101828] transition-colors hover:border-[#2563FF] hover:bg-[#F5F9FF] hover:text-[#2563FF]"
+                      className="block w-full rounded-xl border border-[#DCE4F0] bg-white px-3 py-2.5 text-left text-xs font-medium text-[#101828] transition-colors hover:border-[#2563FF] hover:bg-[#F5F9FF] hover:text-[#2563FF]"
                     >
-                      &ldquo;{prompt}&rdquo;
+                      {prompt}
                     </button>
                   ))}
                 </div>
@@ -291,7 +403,7 @@ export function AiShopperWidget({
                   }`}
                 >
                   <div
-                    className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                    className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                       msg.role === 'user'
                         ? 'bg-[#101828] text-white'
                         : msg.error
@@ -300,7 +412,26 @@ export function AiShopperWidget({
                     }`}
                   >
                     {msg.error && <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" />}
-                    <span>{msg.text}</span>
+                    <div className="flex flex-col gap-1">
+                      <span>{msg.text}</span>
+                      {msg.role === 'assistant' && !msg.error && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(msg.id, msg.text)}
+                          className="self-end inline-flex items-center gap-1 text-[10px] font-medium text-[#98A2B3] hover:text-[#101828]"
+                        >
+                          {copiedId === msg.id ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-600" /> Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" /> Copy
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {msg.products && msg.products.length > 0 && (
@@ -314,7 +445,7 @@ export function AiShopperWidget({
                             src={p.image}
                             alt={p.name}
                             artworkKey={p.artworkKey as ArtworkKey | undefined}
-                            className="h-14 w-14 shrink-0 rounded-lg bg-[#F5F8FC]"
+                            className="h-16 w-16 shrink-0 rounded-lg bg-[#F5F8FC]"
                           />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-xs font-bold text-[#101828]">{p.name}</p>
@@ -332,17 +463,14 @@ export function AiShopperWidget({
                                   p.stock > 0 ? 'text-emerald-700' : 'text-rose-600'
                                 }`}
                               >
-                                {p.stock > 0 ? `${p.stock} in stock` : 'Out of stock'}
+                                {p.stock > 0 ? `${p.stock} left` : 'Sold out'}
                               </span>
                             </div>
                             <div className="mt-1.5 flex items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setOpen(false);
-                                  onNavigate({ view: 'product', productId: p.id });
-                                }}
-                                className="rounded-md border border-[#DCE4F0] px-2 py-0.5 text-[10px] font-semibold text-[#101828] hover:border-[#2563FF]"
+                                onClick={() => handleActionRoute({ view: 'product', productId: p.id })}
+                                className="rounded-md border border-[#DCE4F0] px-2.5 py-1 text-[10.5px] font-semibold text-[#101828] hover:border-[#2563FF]"
                               >
                                 View
                               </button>
@@ -350,9 +478,9 @@ export function AiShopperWidget({
                                 type="button"
                                 disabled={p.stock <= 0}
                                 onClick={() => onAddToCart(p.id, 1)}
-                                className="inline-flex items-center gap-1 rounded-md bg-[#2563FF] px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-40"
+                                className="inline-flex items-center gap-1 rounded-md bg-[#2563FF] px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-40"
                               >
-                                <ShoppingBag className="h-2.5 w-2.5" /> Add
+                                <ShoppingBag className="h-3 w-3" /> Add to Bag
                               </button>
                             </div>
                           </div>
@@ -364,13 +492,10 @@ export function AiShopperWidget({
                   {msg.filterHint && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setOpen(false);
-                        onNavigate({ view: 'shop', query: msg.filterHint! });
-                      }}
+                      onClick={() => handleActionRoute({ view: 'shop', query: msg.filterHint! })}
                       className="mt-1.5 text-[11px] font-semibold text-[#2563FF] hover:underline"
                     >
-                      Open full catalog search for &ldquo;{msg.filterHint}&rdquo; →
+                      Explore full catalog for &ldquo;{msg.filterHint}&rdquo; →
                     </button>
                   )}
 
@@ -381,7 +506,7 @@ export function AiShopperWidget({
                           key={s}
                           type="button"
                           onClick={() => void askAssistant(s)}
-                          className="rounded-full border border-[#DCE4F0] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#475569] hover:border-[#2563FF] hover:text-[#2563FF]"
+                          className="rounded-full border border-[#DCE4F0] bg-white px-2.5 py-1 text-[10.5px] font-semibold text-[#475569] hover:border-[#2563FF] hover:text-[#2563FF]"
                         >
                           {s}
                         </button>
@@ -395,31 +520,32 @@ export function AiShopperWidget({
             {loading && (
               <div className="inline-flex items-center gap-2 rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2 text-xs text-[#475569]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2563FF]" />
-                Searching VYRAAN...
+                Finding the best matches...
               </div>
             )}
             <div ref={endRef} />
           </div>
 
-          {/* Always-accessible quick prompts strip during chat */}
-          {messages.length > 0 && (
-            <div className="flex gap-1.5 overflow-x-auto border-t border-[#EEF2F8] bg-[#F8FAFD] px-3 py-2 no-scrollbar">
-              {QUICK_STRIP_PROMPTS.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void askAssistant(q)}
-                  className="shrink-0 rounded-full border border-[#DCE4F0] bg-white px-2.5 py-1 text-[10.5px] font-semibold text-[#475569] transition-colors hover:border-[#2563FF] hover:text-[#2563FF] disabled:opacity-50"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
-          )}
+          {/* Always-accessible quick prompts strip */}
+          <div className="flex gap-1.5 overflow-x-auto border-t border-[#EEF2F8] bg-[#F8FAFD] px-3 py-2 no-scrollbar">
+            {QUICK_STRIP_PROMPTS.map((q) => (
+              <button
+                key={q}
+                type="button"
+                disabled={loading}
+                onClick={() => void askAssistant(q)}
+                className="shrink-0 rounded-full border border-[#DCE4F0] bg-white px-3 py-1 text-[11px] font-semibold text-[#475569] transition-colors hover:border-[#2563FF] hover:text-[#2563FF] disabled:opacity-50"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
 
           {/* Input */}
-          <form onSubmit={handleSubmit} className="border-t border-[#E6ECF5] bg-white p-3">
+          <form
+            onSubmit={handleSubmit}
+            className="border-t border-[#E6ECF5] bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+          >
             {voiceNotice && (
               <p className="mb-1.5 px-1 text-[10.5px] font-medium text-[#2563FF]">{voiceNotice}</p>
             )}
@@ -428,7 +554,7 @@ export function AiShopperWidget({
                 type="button"
                 onClick={toggleVoice}
                 aria-label={listening ? 'Stop voice input' : 'Speak your request'}
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
                   listening
                     ? 'border-rose-300 bg-rose-50 text-rose-600'
                     : 'border-[#DCE4F0] bg-[#F5F8FC] text-[#475569] hover:border-[#2563FF] hover:text-[#2563FF]'
@@ -437,34 +563,40 @@ export function AiShopperWidget({
                 {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
               </button>
               <input
+                ref={inputRef}
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask anything about VYRAAN..."
-                className="h-9 flex-1 rounded-xl border border-[#DCE4F0] bg-[#F5F8FC] px-3 text-xs text-[#101828] focus:border-[#2563FF] focus:bg-white focus:outline-none"
+                placeholder={aiPlaceholder}
+                className="h-10 flex-1 rounded-xl border border-[#DCE4F0] bg-[#F5F8FC] px-3 text-xs text-[#101828] focus:border-[#2563FF] focus:bg-white focus:outline-none sm:text-[13px]"
               />
               <button
                 type="submit"
                 disabled={loading || !input.trim()}
                 aria-label="Send message"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#101828] text-white transition-colors hover:bg-[#2563FF] disabled:opacity-40"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#101828] text-white transition-colors hover:bg-[#2563FF] disabled:opacity-40"
               >
-                <Send className="h-3.5 w-3.5" />
+                <Send className="h-4 w-4" />
               </button>
             </div>
           </form>
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label={open ? 'Close AI Personal Shopper' : 'Open VYRAAN AI Personal Shopper'}
-        className="flex h-12 items-center gap-2 rounded-full bg-[#0B1221] px-4 text-xs font-bold text-white shadow-[0_14px_30px_-8px_rgba(11,18,33,0.65)] transition-transform duration-200 hover:scale-105 hover:bg-[#1E293B]"
-      >
-        <Sparkles className="h-4 w-4 text-[#00C8FF]" />
-        <span>Ask AI</span>
-      </button>
-    </div>
+      {/* Floating launcher button — positioned cleanly above MobileBottomNav & SupportWidget */}
+      {!open && (
+        <div className="fixed bottom-[calc(8.75rem+env(safe-area-inset-bottom))] right-4 z-40 lg:bottom-22 lg:right-6">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label={`Open ${aiTitle}`}
+            className="flex h-11 items-center gap-2 rounded-full bg-[#0B1221] px-4 text-xs font-bold text-white shadow-[0_14px_30px_-8px_rgba(11,18,33,0.65)] transition-transform duration-200 hover:scale-105 hover:bg-[#1E293B] lg:h-12"
+          >
+            <Sparkles className="h-4 w-4 text-[#00C8FF]" />
+            <span>Ask AI</span>
+          </button>
+        </div>
+      )}
+    </>
   );
 }

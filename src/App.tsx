@@ -409,6 +409,12 @@ export default function App() {
           onOpenCartDrawer={() => setCartDrawerOpen(true)}
         />
 
+        {state.website.maintenanceMode && state.website.maintenanceMessage?.trim() && (
+          <div className="bg-[#0B1221] px-4 py-2.5 text-center text-xs font-medium text-white border-b border-white/10">
+            {state.website.maintenanceMessage}
+          </div>
+        )}
+
         {store.catalogError && (
           <div
             role="alert"
@@ -662,15 +668,22 @@ export default function App() {
           </AnimatePresence>
         </main>
 
-        <Footer brand={state.brand} categories={state.categories} onNavigate={navigate} />
-
-        <MobileBottomNav
-          route={route}
-          cartCount={totalCartItems}
-          wishlistCount={state.wishlist.length}
+        <Footer
+          brand={state.brand}
+          categories={state.categories}
+          website={state.website}
           onNavigate={navigate}
-          onOpenCartDrawer={() => setCartDrawerOpen(true)}
         />
+
+        {state.website.mobileBottomNavEnabled !== false && (
+          <MobileBottomNav
+            route={route}
+            cartCount={totalCartItems}
+            wishlistCount={state.wishlist.length}
+            onNavigate={navigate}
+            onOpenCartDrawer={() => setCartDrawerOpen(true)}
+          />
+        )}
 
         <CompareBar
           products={compareProducts}
@@ -724,10 +737,15 @@ export default function App() {
         />
 
         <AiShopperWidget
+          website={state.website}
           onNavigate={navigate}
           onAddToCart={(id, qty = 1) => handleAddToCart(id, qty)}
         />
-        <SupportWidget brand={state.brand} onNavigate={navigate} />
+        <SupportWidget
+          brand={state.brand}
+          enabled={state.website.supportWidgetEnabled !== false}
+          onNavigate={navigate}
+        />
 
         <StyleOnboardingModal
           open={needsStyleOnboarding || styleModalOpen}

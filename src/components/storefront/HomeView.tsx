@@ -98,12 +98,13 @@ export function HomeView({
   const heroSlides = useMemo(
     () => [
       {
-        eyebrow: 'VYRAAN 2026 Edit',
-        heading: 'Architectural Silhouettes. Timeless Accessories.',
+        eyebrow: homepage.heroEyebrow || 'VYRAAN 2027 Edit',
+        heading: homepage.heroHeading || 'Architectural Silhouettes. Timeless Accessories.',
         subheading:
+          homepage.heroSubheading ||
           'Refined menswear, womenswear, and leather essentials tailored for the modern wardrobe.',
-        cta: 'Explore Collection',
-        image: FASHION_IMAGES.heroBanner,
+        cta: homepage.heroCtaLabel || 'Explore Collection',
+        image: homepage.heroImage || FASHION_IMAGES.heroBanner,
         target: stylePreference
           ? ({ view: 'shop', gender: stylePreference } as StorefrontRoute)
           : ({ view: 'shop' } as StorefrontRoute),

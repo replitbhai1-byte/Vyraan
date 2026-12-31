@@ -58,7 +58,7 @@ const DEFAULT_BRAND: BrandSettings = {
 const DEFAULT_HOMEPAGE: HomepageSettings = {
   announcementText: 'Free delivery above ₹999 · Complimentary styling curation · Pan-India dispatch',
   showAnnouncement: true,
-  heroEyebrow: 'VYRAAN 2026 Edit',
+  heroEyebrow: 'VYRAAN 2027 Edit',
   heroHeading: 'Architectural Silhouettes. Timeless Accessories.',
   heroSubheading:
     'Discover refined menswear, womenswear, and considered fashion accessories crafted for the modern wardrobe.',
@@ -85,6 +85,20 @@ const DEFAULT_WEBSITE: WebsiteSettings = {
   enableCOD: true,
   showDemoBanner: false,
   gstNote: 'All displayed prices are inclusive of applicable GST.',
+  footerCopyright: '© 2027 VYRAAN. All rights reserved.',
+  footerDescription:
+    'An exclusive house for refined menswear, womenswear, and considered fashion accessories crafted with lasting materiality and quiet poise.',
+  footerPaymentNote:
+    'Direct UPI QR (GPay, PhonePe, Paytm, BHIM) · Cash on Delivery · Flat ₹10 Platform Fee · GST Inclusive',
+  askAiEnabled: true,
+  askAiTitle: 'Ask VYRAAN AI',
+  askAiGreeting:
+    'Ask me in English or Hinglish for Men & Women outfits, accessories, prices, UPI/COD, shipping, returns, or order tracking.',
+  askAiPlaceholder: 'Ask in English or Hinglish...',
+  mobileBottomNavEnabled: true,
+  supportWidgetEnabled: true,
+  maintenanceMode: false,
+  maintenanceMessage: '',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -211,7 +225,7 @@ function dtoOrder(o: OrderDTO): Order {
     address: o.address,
     items: Array.isArray(o.items)
       ? o.items.map((i) => ({
-          productId: i.productId,
+          productId: i.productId ?? null,
           name: i.name,
           price: i.price,
           quantity: i.quantity,

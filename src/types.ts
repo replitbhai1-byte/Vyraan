@@ -130,7 +130,7 @@ export interface SavedAddress {
 }
 
 export interface OrderItem {
-  productId: string;
+  productId: string | null;
   name: string;
   price: number;
   quantity: number;
@@ -329,6 +329,17 @@ export interface WebsiteSettings {
   enableCOD: boolean;
   showDemoBanner: boolean;
   gstNote: string;
+  footerCopyright?: string;
+  footerDescription?: string;
+  footerPaymentNote?: string;
+  askAiEnabled?: boolean;
+  askAiTitle?: string;
+  askAiGreeting?: string;
+  askAiPlaceholder?: string;
+  mobileBottomNavEnabled?: boolean;
+  supportWidgetEnabled?: boolean;
+  maintenanceMode?: boolean;
+  maintenanceMessage?: string;
 }
 
 export interface DemoSession {

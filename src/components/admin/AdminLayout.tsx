@@ -20,6 +20,7 @@ import {
   CreditCard,
   ReceiptIndianRupee,
   RotateCcw,
+  Search,
   Settings,
   ShieldCheck,
   ShoppingCart,
@@ -143,6 +144,7 @@ const SIDEBAR_ITEMS: { id: AdminSection; label: string; icon: ComponentType<{ cl
 export function AdminLayout(props: AdminLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [menuSearch, setMenuSearch] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifRead, setNotifRead] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -248,8 +250,25 @@ export function AdminLayout(props: AdminLayoutProps) {
         </button>
       </div>
 
-      <nav aria-label="Admin sidebar" className="flex-1 overflow-y-auto px-2.5 py-4 space-y-0.5 scrollbar-thin">
-        {SIDEBAR_ITEMS.map((item) => {
+      {!isCompact && (
+        <div className="px-3 pt-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={menuSearch}
+              onChange={(e) => setMenuSearch(e.target.value)}
+              placeholder="Find control..."
+              className="h-9 w-full rounded-lg border border-white/10 bg-white/5 pl-8 pr-2.5 text-xs text-white placeholder:text-slate-400 focus:border-[#2563FF] focus:outline-none"
+            />
+          </div>
+        </div>
+      )}
+
+      <nav aria-label="Admin sidebar" className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5 scrollbar-thin">
+        {SIDEBAR_ITEMS.filter((item) =>
+          !menuSearch.trim() || item.label.toLowerCase().includes(menuSearch.trim().toLowerCase())
+        ).map((item) => {
           const Icon = item.icon;
           const active = props.section === item.id;
           return (
@@ -452,7 +471,7 @@ export function AdminLayout(props: AdminLayoutProps) {
 
         <main
           key={props.section}
-          className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full animate-vyraan-in"
+          className="flex-1 p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-8 lg:pb-8 max-w-[1400px] w-full overflow-x-hidden animate-vyraan-in"
         >
           {props.section === 'overview' && (
             <AdminOverview
@@ -635,6 +654,45 @@ export function AdminLayout(props: AdminLayoutProps) {
           )}
         </main>
       </div>
+
+      {/* Mobile Admin Bottom Quick Bar */}
+      <nav
+        aria-label="Mobile admin quick navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E6ECF5] dark:border-slate-800 bg-white/95 dark:bg-[#0B1221]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        <div className="grid grid-cols-5">
+          {[
+            { id: 'overview' as AdminSection, label: 'Home', icon: LayoutDashboard },
+            { id: 'products' as AdminSection, label: 'Products', icon: Package },
+            { id: 'orders' as AdminSection, label: 'Orders', icon: ShoppingCart },
+            { id: 'website-settings' as AdminSection, label: 'A–Z', icon: Settings },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = props.section === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => props.onSectionChange(item.id)}
+                className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-semibold transition-colors ${
+                  active ? 'text-[#2563FF]' : 'text-[#667085] dark:text-slate-400'
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-semibold text-[#667085] dark:text-slate-400"
+          >
+            <Menu className="h-5 w-5" />
+            <span>More</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

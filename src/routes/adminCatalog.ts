@@ -206,6 +206,7 @@ async function getRealSalesMap(): Promise<Map<string, { unitsSold: number; reven
 
   const map = new Map<string, { unitsSold: number; revenue: number }>();
   for (const r of rows) {
+    if (!r.productId) continue;
     map.set(r.productId, { unitsSold: Number(r.unitsSold || 0), revenue: Number(r.revenue || 0) });
   }
   return map;
@@ -1278,7 +1279,13 @@ adminCatalogRouter.post('/products/bulk', async (req: AuthRequest, res) => {
     } else if (action === 'delete') {
       for (const pid of productIds) {
         try {
-          await db.delete(products).where(eq(products.id, pid));
+          await db.transaction(async (tx) => {
+            await tx
+              .update(orderItems)
+              .set({ productId: null })
+              .where(eq(orderItems.productId, pid));
+            await tx.delete(products).where(eq(products.id, pid));
+          });
           affected++;
         } catch {
           skipped.push(pid);
@@ -1296,8 +1303,10 @@ adminCatalogRouter.post('/products/bulk', async (req: AuthRequest, res) => {
       affected,
       skipped,
       message:
-        skipped.length > 0
-          ? `Updated ${affected} product(s). ${skipped.length} product(s) could not be deleted because they appear in existing orders — archive them instead.`
+        action === 'delete'
+          ? skipped.length > 0
+            ? `Deleted ${affected} product(s). ${skipped.length} product(s) failed — please run drizzle/0002_allow_product_delete.sql on your database first.`
+            : `Deleted ${affected} product(s). Past order records remain preserved.`
           : `Successfully applied "${action}" to ${affected} product(s).`,
     });
   } catch (err) {

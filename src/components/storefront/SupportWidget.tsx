@@ -4,16 +4,19 @@ import { BrandSettings, StorefrontRoute } from '../../types';
 
 export function SupportWidget({
   brand,
+  enabled = true,
   onNavigate,
 }: {
   brand: BrandSettings;
+  enabled?: boolean;
   onNavigate: (r: StorefrontRoute) => void;
 }) {
   const [open, setOpen] = useState(false);
   const supportEmail = brand.contactEmail || 'velaroux11@gmail.com';
+  if (!enabled) return null;
 
   return (
-    <div className="fixed bottom-20 right-4 z-40 lg:bottom-6 lg:right-6">
+    <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 lg:bottom-6 lg:right-6">
       {open && (
         <div
           className="mb-3 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#E6ECF5] bg-white shadow-[0_24px_60px_-20px_rgba(11,18,33,0.35)] animate-modal-pop"

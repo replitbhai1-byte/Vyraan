@@ -1,14 +1,23 @@
 import { ArrowUpRight } from 'lucide-react';
-import { BrandSettings, Category, StorefrontRoute } from '../../types';
+import { BrandSettings, Category, StorefrontRoute, WebsiteSettings } from '../../types';
 import { BrandLogo } from '../ui/BrandLogo';
 
 interface FooterProps {
   brand: BrandSettings;
   categories: Category[];
+  website?: WebsiteSettings;
   onNavigate: (route: StorefrontRoute) => void;
 }
 
-export function Footer({ brand, onNavigate }: FooterProps) {
+export function Footer({ brand, website, onNavigate }: FooterProps) {
+  const copyrightText =
+    website?.footerCopyright?.trim() || `© 2027 ${brand.name}. All rights reserved.`;
+  const descriptionText =
+    website?.footerDescription?.trim() ||
+    'An exclusive house for refined menswear, womenswear, and considered fashion accessories crafted with lasting materiality and quiet poise.';
+  const paymentNote =
+    website?.footerPaymentNote?.trim() ||
+    'Direct UPI QR (GPay, PhonePe, Paytm, BHIM) · Cash on Delivery · Flat ₹10 Platform Fee · GST Inclusive';
   return (
     <footer className="bg-[#0B0D10] text-white border-t border-white/10">
       <div className="mx-auto max-w-[1440px] px-4 py-14 sm:px-6 lg:px-10 lg:py-16">
@@ -25,8 +34,7 @@ export function Footer({ brand, onNavigate }: FooterProps) {
               {brand.tagline}
             </p>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-stone-400">
-              An exclusive house for refined menswear, womenswear, and considered fashion
-              accessories crafted with lasting materiality and quiet poise.
+              {descriptionText}
             </p>
             <div className="mt-6 flex flex-wrap gap-2">
               <button
@@ -200,10 +208,8 @@ export function Footer({ brand, onNavigate }: FooterProps) {
         </div>
 
         <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-stone-400 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} {brand.name}. All rights reserved.</p>
-          <p className="text-stone-300">
-            Direct UPI QR (GPay, PhonePe, Paytm, BHIM) · Cash on Delivery · Flat ₹10 Platform Fee · GST Inclusive
-          </p>
+          <p>{copyrightText}</p>
+          <p className="text-stone-300">{paymentNote}</p>
         </div>
       </div>
     </footer>

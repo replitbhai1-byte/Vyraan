@@ -496,7 +496,7 @@ const DEFAULT_BRAND = {
 const DEFAULT_HOMEPAGE = {
   announcementText: 'Free delivery above ₹999 · Complimentary styling curation · Pan-India dispatch',
   showAnnouncement: true,
-  heroEyebrow: 'VYRAAN 2026 Edit',
+  heroEyebrow: 'VYRAAN 2027 Edit',
   heroHeading: 'Architectural Silhouettes. Timeless Accessories.',
   heroSubheading:
     'Discover refined menswear, womenswear, and considered fashion accessories crafted for the modern wardrobe.',
@@ -523,6 +523,20 @@ const DEFAULT_WEBSITE = {
   enableCOD: true,
   gstNote: 'All displayed prices are inclusive of applicable GST.',
   defaultTaxPercent: 18,
+  footerCopyright: '© 2027 VYRAAN. All rights reserved.',
+  footerDescription:
+    'An exclusive house for refined menswear, womenswear, and considered fashion accessories crafted with lasting materiality and quiet poise.',
+  footerPaymentNote:
+    'Direct UPI QR (GPay, PhonePe, Paytm, BHIM) · Cash on Delivery · Flat ₹10 Platform Fee · GST Inclusive',
+  askAiEnabled: true,
+  askAiTitle: 'Ask VYRAAN AI',
+  askAiGreeting:
+    'Ask me in English or Hinglish for Men & Women outfits, accessories, prices, UPI/COD, shipping, returns, or order tracking.',
+  askAiPlaceholder: 'Ask in English or Hinglish...',
+  mobileBottomNavEnabled: true,
+  supportWidgetEnabled: true,
+  maintenanceMode: false,
+  maintenanceMessage: '',
 };
 
 function mapProduct(
@@ -1979,6 +1993,7 @@ app.post('/api/orders/:id/cancel', requireAuth, async (req: AuthRequest, res) =>
       await tx.update(orders).set({ status: 'Cancelled', updatedAt: new Date() }).where(eq(orders.id, ord.id));
       const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, ord.id));
       for (const item of items) {
+        if (!item.productId) continue;
         await tx
           .update(products)
           .set({ stock: sql`${products.stock} + ${item.quantity}` })
@@ -3760,11 +3775,22 @@ app.put('/api/admin/products/:id', requireAdmin, async (req: AuthRequest, res) =
 app.delete('/api/admin/products/:id', requireAdmin, async (req: AuthRequest, res) => {
   try {
     const id = String(req.params['id']);
-    await db.delete(products).where(eq(products.id, id));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(orderItems)
+        .set({ productId: null })
+        .where(eq(orderItems.productId, id));
+      await tx.delete(products).where(eq(products.id, id));
+    });
     await recordAudit(req.dbUser!.uid, 'DELETE_PRODUCT', 'product', id);
     res.json({ ok: true });
   } catch (err) {
-    sendError(res, 409, 'Product cannot be deleted because it is referenced by existing orders. Archive it instead.', err);
+    sendError(
+      res,
+      500,
+      'Failed to delete product. If using an older database schema, run drizzle/0002_allow_product_delete.sql first.',
+      err
+    );
   }
 });
 

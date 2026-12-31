@@ -269,9 +269,7 @@ export const orderItems = pgTable('order_items', {
   orderId: text('order_id')
     .references(() => orders.id, { onDelete: 'cascade' })
     .notNull(),
-  productId: text('product_id')
-    .references(() => products.id, { onDelete: 'restrict' })
-    .notNull(),
+  productId: text('product_id').references(() => products.id, { onDelete: 'set null' }),
   name: text('name').notNull(),
   sku: text('sku').notNull().default(''),
   price: integer('price').notNull(),

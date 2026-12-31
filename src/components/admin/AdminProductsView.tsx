@@ -998,7 +998,7 @@ export function AdminProducts({
       <ConfirmModal
         open={Boolean(deleteTarget)}
         title="Delete product?"
-        message={`Delete "${deleteTarget?.name}"? Products linked to existing orders cannot be deleted — archive them instead.`}
+        message={`Permanently delete "${deleteTarget?.name}" from the catalog? Past orders and invoices will keep the item name, price, and quantity intact.`}
         confirmLabel="Delete Product"
         destructive
         onCancel={() => setDeleteTarget(null)}
@@ -1013,7 +1013,7 @@ export function AdminProducts({
       <ConfirmModal
         open={bulkDeleteConfirm}
         title={`Delete ${selectedIds.size} selected products?`}
-        message="Products linked to existing customer orders will be safely skipped. You can archive them instead."
+        message="This removes the selected products from the catalog. Past orders and invoices will keep the item name, price, and quantity intact."
         confirmLabel="Delete Selected"
         destructive
         onCancel={() => setBulkDeleteConfirm(false)}

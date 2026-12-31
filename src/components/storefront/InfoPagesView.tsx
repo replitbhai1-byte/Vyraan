@@ -239,7 +239,7 @@ export function LegalDocPage({
       <h1 className="font-display text-4xl font-bold text-[#101828]">
         {isPrivacy ? 'Privacy Policy' : 'Terms & Conditions'}
       </h1>
-      <p className="text-xs text-slate-500">Last updated December 2026</p>
+      <p className="text-xs text-slate-500">Last updated 2027</p>
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 space-y-4 text-sm leading-relaxed text-slate-600">
         {isPrivacy ? (
           <>
