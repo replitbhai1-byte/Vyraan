@@ -43,12 +43,12 @@ const RECENT_KEY = 'vyraan_recent_v1';
 
 const DEFAULT_BRAND: BrandSettings = {
   name: 'VYRAAN',
-  tagline: 'Shop Smart. Live Better.',
+  tagline: 'Refined Fashion & Accessories.',
   logoUrl: '',
   faviconUrl: '',
   contactEmail: 'velaroux11@gmail.com',
   contactPhone: '9934434820',
-  address: 'VYRAAN Luxury Commerce, India',
+  address: 'VYRAAN Luxury Fashion, India',
   instagram: '',
   facebook: '',
   twitter: '',
@@ -56,14 +56,14 @@ const DEFAULT_BRAND: BrandSettings = {
 };
 
 const DEFAULT_HOMEPAGE: HomepageSettings = {
-  announcementText: 'Free delivery above ₹999 · Transparent ₹10 platform fee · Pan-India dispatch',
+  announcementText: 'Free delivery above ₹999 · Complimentary styling curation · Pan-India dispatch',
   showAnnouncement: true,
-  heroEyebrow: 'VYRAAN 2026 Collection',
-  heroHeading: 'Curated Essentials. Engineered for Daily Life.',
+  heroEyebrow: 'VYRAAN 2026 Edit',
+  heroHeading: 'Architectural Silhouettes. Timeless Accessories.',
   heroSubheading:
-    'Discover modern Indian fashion, precision GaN charging, wireless audio, and calm homeware with transparent pricing.',
+    'Discover refined menswear, womenswear, and considered fashion accessories crafted for the modern wardrobe.',
   heroCtaLabel: 'Explore Collection',
-  heroImage: '/src/assets/images/vyraan_hero_banner_1798386086823.jpg',
+  heroImage: '/src/assets/images/fashion_hero_banner_1798726781917.jpg',
   showCategories: true,
   showTrending: true,
   showBestSellers: true,
@@ -166,6 +166,7 @@ function dtoProduct(p: ProductDTO): Product {
     warrantyInfo: p.warrantyInfo || '',
     priceDrop: Boolean(p.priceDrop),
     clearance: Boolean(p.clearance),
+    gender: p.gender === 'men' || p.gender === 'women' || p.gender === 'unisex' ? p.gender : 'unisex',
     createdAt: p.createdAt,
   };
 }
@@ -399,6 +400,7 @@ export function useStore() {
         city: addressRows[0]?.city || '',
         state: addressRows[0]?.state || '',
         joinedAt: String(me.user.createdAt).slice(0, 10),
+        stylePreference: me.user.stylePreference === 'men' || me.user.stylePreference === 'women' ? me.user.stylePreference : null,
         addresses: addressRows.map((a) => ({
           id: String(a.id),
           label: a.label,
@@ -785,6 +787,24 @@ export function useStore() {
     [authUser, refreshUserData]
   );
 
+  const updateStylePreference = useCallback(
+    async (stylePreference: 'men' | 'women') => {
+      if (!authUser) return;
+      await api.updateStylePreference(stylePreference);
+      setAuthUser((prev) => (prev ? { ...prev, stylePreference } : prev));
+      setState((prev) => ({
+        ...prev,
+        session: {
+          ...prev.session,
+          customer: prev.session.customer
+            ? { ...prev.session.customer, stylePreference }
+            : prev.session.customer,
+        },
+      }));
+    },
+    [authUser]
+  );
+
   const saveCustomerAddress = useCallback(
     async (address: Omit<SavedAddress, 'id'> & { id?: string }) => {
       if (!authUser) return;
@@ -869,6 +889,7 @@ export function useStore() {
             newArrival: product.newArrival,
             variants: product.variants || [],
             specs: product.specs || [],
+            gender: product.gender || 'unisex',
           },
           isEdit
         )
@@ -1100,6 +1121,7 @@ export function useStore() {
     logoutAccount,
     adminVerified,
     updateCustomerProfile,
+    updateStylePreference,
     saveCustomerAddress,
     deleteCustomerAddress,
     requestReturn,

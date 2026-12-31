@@ -481,12 +481,12 @@ function csvCell(value: unknown): string {
 // ---------- Default settings fallbacks ----------
 const DEFAULT_BRAND = {
   name: 'VYRAAN',
-  tagline: 'Shop Smart. Live Better.',
+  tagline: 'Refined Fashion & Accessories.',
   logoUrl: '',
   faviconUrl: '',
   contactEmail: 'velaroux11@gmail.com',
   contactPhone: '9934434820',
-  address: 'VYRAAN Luxury Commerce, India',
+  address: 'VYRAAN Luxury Fashion, India',
   instagram: '',
   facebook: '',
   twitter: '',
@@ -494,14 +494,14 @@ const DEFAULT_BRAND = {
 };
 
 const DEFAULT_HOMEPAGE = {
-  announcementText: 'Free delivery above ₹999 · Transparent ₹10 platform fee · Pan-India dispatch',
+  announcementText: 'Free delivery above ₹999 · Complimentary styling curation · Pan-India dispatch',
   showAnnouncement: true,
-  heroEyebrow: 'VYRAAN 2026 Collection',
-  heroHeading: 'Curated Essentials. Engineered for Daily Life.',
+  heroEyebrow: 'VYRAAN 2026 Edit',
+  heroHeading: 'Architectural Silhouettes. Timeless Accessories.',
   heroSubheading:
-    'Discover modern Indian fashion, precision GaN charging, wireless audio, and calm homeware with transparent pricing.',
+    'Discover refined menswear, womenswear, and considered fashion accessories crafted for the modern wardrobe.',
   heroCtaLabel: 'Explore Collection',
-  heroImage: '/src/assets/images/vyraan_hero_banner_1798386086823.jpg',
+  heroImage: '/src/assets/images/fashion_hero_banner_1798726781917.jpg',
   showCategories: true,
   showTrending: true,
   showBestSellers: true,
@@ -646,6 +646,7 @@ app.get('/api/products', async (req, res) => {
     const subcategory = String(req.query['subcategory'] || '').trim();
     const brandSlug = String(req.query['brand'] || '').trim();
     const collection = String(req.query['collection'] || '').trim();
+    const gender = String(req.query['gender'] || '').trim().toLowerCase();
     const sort = String(req.query['sort'] || 'featured').trim();
     const minPrice = req.query['minPrice'] ? Number(req.query['minPrice']) : undefined;
     const maxPrice = req.query['maxPrice'] ? Number(req.query['maxPrice']) : undefined;
@@ -663,11 +664,12 @@ app.get('/api/products', async (req, res) => {
       db.select().from(brands),
     ]);
     const catMap = new Map(catRows.map((c) => [c.id, c]));
+    const activeCatIds = new Set(catRows.filter((c) => c.active).map((c) => c.id));
     const brandMap = new Map(brandRows.map((b) => [b.id, b]));
 
     const conds = [eq(products.status, 'Published')];
     if (categorySlug && categorySlug !== 'all') {
-      const matchedCat = catRows.find((c) => c.slug === categorySlug || c.id === categorySlug);
+      const matchedCat = catRows.find((c) => c.active && (c.slug === categorySlug || c.id === categorySlug));
       if (!matchedCat) {
         res.json({ products: [], total: 0, page, limit });
         return;
@@ -685,6 +687,11 @@ app.get('/api/products', async (req, res) => {
     if (subcategory && subcategory !== 'all') {
       conds.push(ilike(products.subcategory, subcategory));
     }
+    if (gender === 'men' || gender === 'women') {
+      conds.push(or(eq(products.gender, gender), eq(products.gender, 'unisex'))!);
+    } else if (gender === 'unisex') {
+      conds.push(eq(products.gender, 'unisex'));
+    }
     if (Number.isFinite(minPrice)) conds.push(gte(products.price, Math.floor(minPrice!)));
     if (Number.isFinite(maxPrice)) conds.push(lte(products.price, Math.ceil(maxPrice!)));
     if (inStock) conds.push(gte(products.stock, 1));
@@ -692,7 +699,9 @@ app.get('/api/products', async (req, res) => {
     if (collection === 'trending') conds.push(eq(products.trending, true));
     if (collection === 'bestsellers') conds.push(eq(products.bestSeller, true));
     if (collection === 'new') conds.push(eq(products.newArrival, true));
-    if (collection === 'price-drop') conds.push(eq(products.priceDrop, true));
+    if (collection === 'price-drop' || collection === 'sale') {
+      conds.push(or(eq(products.priceDrop, true), eq(products.clearance, true), sql`${products.mrp} > ${products.price}`)!);
+    }
     if (collection === 'clearance') conds.push(eq(products.clearance, true));
 
     if (q) {
@@ -732,7 +741,9 @@ app.get('/api/products', async (req, res) => {
       .where(and(...conds))
       .orderBy(orderByClause, desc(products.createdAt));
 
-    let mapped = rows.map((p) => mapProduct(p, catMap, brandMap));
+    let mapped = rows
+      .filter((p) => activeCatIds.has(p.categoryId))
+      .map((p) => mapProduct(p, catMap, brandMap));
 
     // Apply JSON array / computed filters cleanly
     if (Number.isFinite(minRating) && minRating! > 0) {
@@ -858,16 +869,20 @@ app.get('/api/search/suggest', optionalAuth, async (req: AuthRequest, res) => {
       db.select().from(brands).where(and(eq(brands.active, true), ilike(brands.name, pattern))).limit(3),
     ]);
 
+    const activeCatsAll = await db.select().from(categories).where(eq(categories.active, true));
+    const activeCatSet = new Set(activeCatsAll.map((c) => c.id));
+    const visibleMatchedProds = matchedProds.filter((p) => activeCatSet.has(p.categoryId));
+
     if (q.length >= 2) {
       await db.insert(searchLogs).values({
         userId: req.dbUser?.id ?? null,
         query: q.toLowerCase().slice(0, 120),
-        resultsCount: matchedProds.length,
+        resultsCount: visibleMatchedProds.length,
       });
     }
 
     res.json({
-      products: matchedProds.map((p) => ({
+      products: visibleMatchedProds.map((p) => ({
         id: p.id,
         slug: p.slug,
         name: p.name,
@@ -875,6 +890,7 @@ app.get('/api/search/suggest', optionalAuth, async (req: AuthRequest, res) => {
         mrp: p.mrp,
         image: p.image,
         subcategory: p.subcategory,
+        gender: p.gender,
         artworkKey: p.artworkKey,
       })),
       categories: matchedCats,
@@ -1041,6 +1057,7 @@ app.post('/api/auth/session', async (req, res) => {
         referralCode: dbUser.referralCode,
         referredByCode: dbUser.referredByCode,
         marketingOptIn: dbUser.marketingOptIn,
+        stylePreference: dbUser.stylePreference ?? null,
         status: dbUser.status,
         createdAt: dbUser.createdAt,
       },
@@ -1080,6 +1097,7 @@ app.get('/api/me', requireAuth, async (req: AuthRequest, res) => {
         referralCode: u.referralCode,
         referredByCode: u.referredByCode,
         marketingOptIn: u.marketingOptIn,
+        stylePreference: u.stylePreference ?? null,
         status: u.status,
         createdAt: u.createdAt,
       },
@@ -1095,6 +1113,7 @@ const profilePatchSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   phone: z.string().max(20).optional(),
   marketingOptIn: z.boolean().optional(),
+  stylePreference: z.enum(['men', 'women']).nullable().optional(),
 });
 
 const FORBIDDEN_PROFILE_FIELDS = ['role', 'status', 'email', 'emailVerified', 'phoneVerified', 'rewardPoints', 'loyaltyTier', 'uid', 'id'];
@@ -1116,12 +1135,19 @@ app.patch('/api/me', requireAuth, async (req: AuthRequest, res) => {
       res.status(400).json({ error: 'Invalid profile fields.' });
       return;
     }
-    const patch: { name?: string; phone?: string; marketingOptIn?: boolean; updatedAt: Date } = {
+    const patch: {
+      name?: string;
+      phone?: string;
+      marketingOptIn?: boolean;
+      stylePreference?: string | null;
+      updatedAt: Date;
+    } = {
       updatedAt: new Date(),
     };
     if (parsed.data.name !== undefined) patch.name = parsed.data.name.trim();
     if (parsed.data.phone !== undefined) patch.phone = parsed.data.phone.trim();
     if (parsed.data.marketingOptIn !== undefined) patch.marketingOptIn = parsed.data.marketingOptIn;
+    if (parsed.data.stylePreference !== undefined) patch.stylePreference = parsed.data.stylePreference;
     const [updated] = await db
       .update(users)
       .set(patch)
@@ -1141,12 +1167,35 @@ app.patch('/api/me', requireAuth, async (req: AuthRequest, res) => {
         referralCode: users.referralCode,
         referredByCode: users.referredByCode,
         marketingOptIn: users.marketingOptIn,
+        stylePreference: users.stylePreference,
         status: users.status,
         createdAt: users.createdAt,
       });
     res.json({ user: updated });
   } catch (err) {
     sendError(res, 500, 'Failed to update profile.', err);
+  }
+});
+
+app.patch('/api/account/style-preference', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const schema = z.object({ stylePreference: z.enum(['men', 'women']) });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Please select either Men or Women.' });
+      return;
+    }
+    const [updated] = await db
+      .update(users)
+      .set({ stylePreference: parsed.data.stylePreference, updatedAt: new Date() })
+      .where(eq(users.id, req.dbUser!.id))
+      .returning({
+        id: users.id,
+        stylePreference: users.stylePreference,
+      });
+    res.json({ ok: true, stylePreference: updated?.stylePreference ?? parsed.data.stylePreference });
+  } catch (err) {
+    sendError(res, 500, 'Failed to save style preference.', err);
   }
 });
 
@@ -3616,6 +3665,7 @@ const adminProductSchema = z.object({
   newArrival: z.boolean().optional().default(false),
   priceDrop: z.boolean().optional().default(false),
   clearance: z.boolean().optional().default(false),
+  gender: z.enum(['men', 'women', 'unisex']).optional().default('unisex'),
   status: z.enum(['Published', 'Draft', 'Archived']).default('Published'),
 });
 
@@ -3667,6 +3717,7 @@ app.post('/api/admin/products', requireAdmin, async (req: AuthRequest, res) => {
         newArrival: p.newArrival,
         priceDrop: p.priceDrop,
         clearance: p.clearance,
+        gender: p.gender,
         status: p.status,
       })
       .returning();

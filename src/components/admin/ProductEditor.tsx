@@ -30,7 +30,7 @@ import {
   type ProductMetaDTO,
   type ProductVariantItemDTO,
 } from '../../services/api';
-import { Brand, Category, Product } from '../../types';
+import { Brand, Category, Product, ProductGender } from '../../types';
 import { ProductMediaGallery } from './ProductMediaGallery';
 import { ProductVariantsEditor } from './ProductVariantsEditor';
 
@@ -124,6 +124,7 @@ export function ProductEditor({
   const [highlightsText, setHighlightsText] = useState('');
   const [categoryId, setCategoryId] = useState(categories[0]?.id || '');
   const [subcategory, setSubcategory] = useState(categories[0]?.subcategories?.[0] || 'General');
+  const [gender, setGender] = useState<ProductGender>('unisex');
   const [brandId, setBrandId] = useState<string>('');
   const [manufacturer, setManufacturer] = useState('');
   const [tagsText, setTagsText] = useState('');
@@ -185,6 +186,7 @@ export function ProductEditor({
         setHighlightsText((p.highlights || []).join('\n'));
         setCategoryId(p.categoryId || categories[0]?.id || '');
         setSubcategory(p.subcategory || 'General');
+        setGender((p.gender === 'men' || p.gender === 'women' || p.gender === 'unisex' ? p.gender : 'unisex'));
         setBrandId(p.brandId || '');
         setManufacturer(p.manufacturer || '');
         setTagsText((p.tags || []).join(', '));
@@ -373,6 +375,7 @@ export function ProductEditor({
       categoryId,
       brandId: brandId || null,
       subcategory: subcategory.trim() || 'General',
+      gender,
       tags: tagsText
         .split(',')
         .map((t) => t.trim())
@@ -647,6 +650,20 @@ export function ProductEditor({
                         <option key={sc} value={sc} />
                       ))}
                     </datalist>
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+                      Gender Assignment *
+                    </label>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value as ProductGender)}
+                      className="mt-1 h-10 w-full rounded-xl border border-[#D0D5DD] bg-white px-3 text-xs font-semibold"
+                    >
+                      <option value="men">Men</option>
+                      <option value="women">Women</option>
+                      <option value="unisex">Unisex</option>
+                    </select>
                   </div>
                   <div>
                     <label className="text-[11px] font-bold uppercase tracking-wider text-[#667085]">Brand</label>

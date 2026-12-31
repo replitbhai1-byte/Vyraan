@@ -1,7 +1,8 @@
 import { ChevronLeft, ChevronRight, SlidersHorizontal, Star, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { matchesGenderFilter } from '../../data/fashion';
 import { calcDiscountPercent, formatINR } from '../../data/seed';
-import { Brand, Category, Product, StorefrontRoute } from '../../types';
+import { Brand, Category, Product, ProductGender, StorefrontRoute } from '../../types';
 import { ProductCard } from './ProductCard';
 
 interface ShopViewProps {
@@ -15,6 +16,7 @@ interface ShopViewProps {
   initialBrand?: string;
   initialQuery?: string;
   initialCollection?: string;
+  initialGender?: ProductGender;
   onNavigate: (route: StorefrontRoute) => void;
   onAddToCart: (productId: string) => void;
   onToggleWishlist: (productId: string) => void;
@@ -36,12 +38,14 @@ export function ShopView({
   initialBrand,
   initialQuery,
   initialCollection,
+  initialGender,
   onNavigate,
   onAddToCart,
   onToggleWishlist,
   onToggleCompare,
   onQuickView,
 }: ShopViewProps) {
+  const [selectedGender, setSelectedGender] = useState<'all' | ProductGender>(initialGender ?? 'all');
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory ?? 'all');
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>(
     initialSubcategory ?? 'all'
@@ -58,6 +62,14 @@ export function ShopView({
   const [inStockOnly, setInStockOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState<number>(1);
+
+  useEffect(() => {
+    setSelectedGender(initialGender ?? 'all');
+    setSelectedCategory(initialCategory ?? 'all');
+    setSelectedSubcategory(initialSubcategory ?? 'all');
+    setSelectedBrand(initialBrand ?? 'all');
+    setSearch(initialQuery ?? '');
+  }, [initialGender, initialCategory, initialSubcategory, initialBrand, initialQuery, initialCollection]);
 
   const published = useMemo(() => products.filter((p) => p.status === 'Published'), [products]);
 
@@ -105,12 +117,17 @@ export function ShopView({
       if (initialCollection === 'trending' && !p.trending) return false;
       if (initialCollection === 'bestsellers' && !p.bestSeller) return false;
       if (initialCollection === 'new' && !p.newArrival) return false;
-      if (initialCollection === 'price-drop' && !p.priceDrop) return false;
+      if (initialCollection === 'price-drop' || initialCollection === 'sale') {
+        if (!p.priceDrop && !p.clearance && p.mrp <= p.price) return false;
+      }
       if (initialCollection === 'clearance' && !p.clearance) return false;
+      if (selectedGender !== 'all' && !matchesGenderFilter(p.gender, selectedGender)) {
+        return false;
+      }
       if (selectedCategory !== 'all' && activeCategoryObj && p.categoryId !== activeCategoryObj.id) {
         return false;
       }
-      if (selectedSubcategory !== 'all' && p.subcategory !== selectedSubcategory) {
+      if (selectedSubcategory !== 'all' && p.subcategory.toLowerCase() !== selectedSubcategory.toLowerCase()) {
         return false;
       }
       if (selectedBrand !== 'all' && p.brandId !== selectedBrand && p.brandSlug !== selectedBrand) {
@@ -164,6 +181,7 @@ export function ShopView({
   }, [
     published,
     initialCollection,
+    selectedGender,
     selectedCategory,
     activeCategoryObj,
     selectedSubcategory,
@@ -182,6 +200,7 @@ export function ShopView({
   useEffect(() => {
     setPage(1);
   }, [
+    selectedGender,
     selectedCategory,
     selectedSubcategory,
     selectedBrand,
@@ -203,6 +222,7 @@ export function ShopView({
   );
 
   const clearFilters = () => {
+    setSelectedGender('all');
     setSelectedCategory('all');
     setSelectedSubcategory('all');
     setSelectedBrand('all');
@@ -219,21 +239,36 @@ export function ShopView({
     onNavigate({ view: 'shop' });
   };
 
+  const genderPrefix =
+    selectedGender === 'men'
+      ? "Men's "
+      : selectedGender === 'women'
+        ? "Women's "
+        : selectedGender === 'unisex'
+          ? 'Unisex '
+          : '';
+
   const pageTitle = activeCategoryObj
-    ? activeCategoryObj.name
-    : initialCollection === 'featured'
-      ? 'Featured Collection'
-      : initialCollection === 'price-drop'
-        ? 'Deals & Price Drops'
-        : initialCollection === 'clearance'
-          ? 'Clearance Offers'
-          : initialCollection === 'new'
-            ? 'New Arrivals'
-            : initialCollection === 'trending'
-              ? 'Trending Now'
-              : initialCollection === 'bestsellers'
-                ? 'Best Sellers'
-                : 'All Products';
+    ? `${genderPrefix}${activeCategoryObj.name}`
+    : selectedGender !== 'all' && !initialCollection
+      ? selectedGender === 'men'
+        ? 'MEN'
+        : selectedGender === 'women'
+          ? 'WOMEN'
+          : 'Unisex Collection'
+      : initialCollection === 'featured'
+        ? 'Featured Edit'
+        : initialCollection === 'price-drop' || initialCollection === 'sale'
+          ? 'Sale & Seasonal Offers'
+          : initialCollection === 'clearance'
+            ? 'Archive Sale'
+            : initialCollection === 'new'
+              ? 'New Arrivals'
+              : initialCollection === 'trending'
+                ? 'Trending Now'
+                : initialCollection === 'bestsellers'
+                  ? 'Best Sellers'
+                  : 'All Collections';
 
   const FilterPanel = (
     <div className="space-y-6">
@@ -246,6 +281,33 @@ export function ShopView({
           placeholder="Name, SKU, or keyword"
           className="mt-2 h-10 w-full rounded-lg border border-[#E6ECF5] bg-white px-3 text-sm text-[#101828] focus:border-[#101828] focus:outline-none"
         />
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold text-[#101828]">Style / Gender</p>
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          {(
+            [
+              { value: 'all', label: 'All' },
+              { value: 'men', label: 'Men' },
+              { value: 'women', label: 'Women' },
+              { value: 'unisex', label: 'Unisex' },
+            ] as const
+          ).map((g) => (
+            <button
+              key={g.value}
+              type="button"
+              onClick={() => setSelectedGender(g.value)}
+              className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                selectedGender === g.value
+                  ? 'border-[#111315] bg-[#111315] text-white'
+                  : 'border-stone-200 bg-white text-stone-600 hover:border-[#111315]'
+              }`}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div>
@@ -547,6 +609,40 @@ export function ShopView({
             </select>
           </label>
         </div>
+      </div>
+
+      {/* Quick MEN / WOMEN / UNISEX Strip */}
+      <div className="mt-5 flex flex-wrap items-center gap-2 border-b border-stone-200 pb-4">
+        {(
+          [
+            { value: 'all', label: 'All Styles' },
+            { value: 'men', label: 'MEN' },
+            { value: 'women', label: 'WOMEN' },
+            { value: 'unisex', label: 'UNISEX' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            onClick={() => setSelectedGender(tab.value)}
+            className={`px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] transition-colors border ${
+              selectedGender === tab.value
+                ? 'border-[#111315] bg-[#111315] text-white'
+                : 'border-stone-200 bg-white text-stone-600 hover:border-[#111315] hover:text-[#111315]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+        {selectedSubcategory !== 'all' && (
+          <button
+            type="button"
+            onClick={() => setSelectedSubcategory('all')}
+            className="ml-2 inline-flex items-center gap-1 border border-stone-300 bg-stone-50 px-3 py-1.5 text-xs font-medium text-[#111315]"
+          >
+            {selectedSubcategory} <X className="h-3 w-3" />
+          </button>
+        )}
       </div>
 
       {/* Layout Grid */}

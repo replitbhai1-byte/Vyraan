@@ -28,6 +28,7 @@ export const users = pgTable(
     referralCode: text('referral_code').notNull().unique(),
     referredByCode: text('referred_by_code'),
     marketingOptIn: boolean('marketing_opt_in').notNull().default(true),
+    stylePreference: text('style_preference'), // 'men' | 'women' | null
     status: text('status').notNull().default('Active'), // Active | Suspended
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -109,6 +110,7 @@ export const products = pgTable(
     newArrival: boolean('new_arrival').notNull().default(false),
     priceDrop: boolean('price_drop').notNull().default(false),
     clearance: boolean('clearance').notNull().default(false),
+    gender: text('gender').notNull().default('unisex'), // 'men' | 'women' | 'unisex'
     status: text('status').notNull().default('Published'), // Published | Draft | Archived
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -117,6 +119,7 @@ export const products = pgTable(
     index('products_category_idx').on(t.categoryId),
     index('products_brand_idx').on(t.brandId),
     index('products_status_idx').on(t.status),
+    index('products_gender_idx').on(t.gender),
   ]
 );
 

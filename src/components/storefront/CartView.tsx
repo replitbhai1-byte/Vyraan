@@ -134,7 +134,7 @@ export function CartDrawer({
                 Your bag is empty
               </p>
               <p className="mt-1.5 max-w-xs text-sm text-[#667085]">
-                Discover tailored fashion, mobile gear, and architectural homeware.
+                Discover curated men&apos;s and women&apos;s clothing and luxury accessories.
               </p>
               <button
                 type="button"

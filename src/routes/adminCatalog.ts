@@ -510,6 +510,7 @@ const richProductSchema = z.object({
   newArrival: z.boolean().optional().default(false),
   priceDrop: z.boolean().optional().default(false),
   clearance: z.boolean().optional().default(false),
+  gender: z.enum(['men', 'women', 'unisex']).optional().default('unisex'),
   status: z.enum(['Published', 'Draft', 'Scheduled', 'Archived']).default('Published'),
   images: z.array(imageInputSchema).max(HARD_MAX_IMAGES_PER_PRODUCT).optional(),
   variantRecords: z.array(variantInputSchema).max(200).optional(),
@@ -530,6 +531,7 @@ adminCatalogRouter.get('/products', async (req, res) => {
     const q = String(req.query['q'] || '').trim().toLowerCase();
     const categoryId = String(req.query['categoryId'] || '').trim();
     const brandId = String(req.query['brandId'] || '').trim();
+    const gender = String(req.query['gender'] || '').trim().toLowerCase();
     const status = String(req.query['status'] || '').trim();
     const stockState = String(req.query['stock'] || '').trim(); // in | low | out
     const minPrice = req.query['minPrice'] ? Number(req.query['minPrice']) : null;
@@ -609,6 +611,7 @@ adminCatalogRouter.get('/products', async (req, res) => {
     }
     if (categoryId && categoryId !== 'all') enriched = enriched.filter((p) => p.categoryId === categoryId);
     if (brandId && brandId !== 'all') enriched = enriched.filter((p) => p.brandId === brandId);
+    if (gender && gender !== 'all') enriched = enriched.filter((p) => (p.gender || 'unisex').toLowerCase() === gender);
     if (status && status !== 'all') enriched = enriched.filter((p) => p.status === status);
     if (stockState === 'out') enriched = enriched.filter((p) => p.stock === 0);
     if (stockState === 'low') enriched = enriched.filter((p) => p.stock > 0 && p.stock <= p.lowStockThreshold);
@@ -650,7 +653,14 @@ adminCatalogRouter.get('/products', async (req, res) => {
     const offset = (page - 1) * limit;
     const items = enriched.slice(offset, offset + limit);
 
-    res.json({ products: items, total, page, limit });
+    const genderCounts = {
+      all: allProds.length,
+      men: allProds.filter((p) => (p.gender || 'unisex').toLowerCase() === 'men').length,
+      women: allProds.filter((p) => (p.gender || 'unisex').toLowerCase() === 'women').length,
+      unisex: allProds.filter((p) => !p.gender || p.gender.toLowerCase() === 'unisex').length,
+    };
+
+    res.json({ products: items, total, page, limit, genderCounts });
   } catch (err) {
     sendErr(res, 500, 'Failed to load admin products catalog.', err);
   }
@@ -950,6 +960,7 @@ async function persistProductGraph(params: {
       newArrival: data.newArrival,
       priceDrop: data.priceDrop,
       clearance: data.clearance,
+      gender: data.gender || 'unisex',
       status: data.status,
       updatedAt: new Date(),
     };
@@ -1180,8 +1191,9 @@ adminCatalogRouter.put('/products/:id', async (req: AuthRequest, res) => {
 
 const bulkActionSchema = z.object({
   productIds: z.array(z.string().min(1)).min(1).max(200),
-  action: z.enum(['publish', 'unpublish', 'archive', 'delete', 'set_category', 'set_discount', 'set_stock']),
+  action: z.enum(['publish', 'unpublish', 'archive', 'delete', 'set_category', 'set_gender', 'set_discount', 'set_stock']),
   categoryId: z.string().optional(),
+  gender: z.enum(['men', 'women', 'unisex']).optional(),
   discountPercent: z.number().min(0).max(90).optional(),
   stock: z.number().int().min(0).optional(),
   reason: z.string().max(180).optional(),
@@ -1194,7 +1206,7 @@ adminCatalogRouter.post('/products/bulk', async (req: AuthRequest, res) => {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid bulk action request.' });
       return;
     }
-    const { productIds, action, categoryId, discountPercent, stock, reason } = parsed.data;
+    const { productIds, action, categoryId, gender, discountPercent, stock, reason } = parsed.data;
     let affected = 0;
     const skipped: string[] = [];
 
@@ -1214,6 +1226,17 @@ adminCatalogRouter.post('/products/bulk', async (req: AuthRequest, res) => {
       const updated = await db
         .update(products)
         .set({ categoryId, updatedAt: new Date() })
+        .where(inArray(products.id, productIds))
+        .returning({ id: products.id });
+      affected = updated.length;
+    } else if (action === 'set_gender') {
+      if (!gender) {
+        res.status(400).json({ error: 'Select a target gender assignment.' });
+        return;
+      }
+      const updated = await db
+        .update(products)
+        .set({ gender, updatedAt: new Date() })
         .where(inArray(products.id, productIds))
         .returning({ id: products.id });
       affected = updated.length;

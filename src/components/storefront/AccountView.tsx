@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Settings,
   ShieldCheck,
+  ShoppingBag,
   Star,
   Trash2,
   Truck,
@@ -49,6 +50,7 @@ import {
   ReturnRequest,
   SavedAddress,
   StorefrontRoute,
+  StylePreference,
 } from '../../types';
 import { ProductCard } from './ProductCard';
 
@@ -76,10 +78,13 @@ export function AccountView({
   wishlists,
   notifications,
   integrations,
+  stylePreference,
   initialTab,
   onGoogleLogin,
   onLogout,
   onUpdateProfile,
+  onUpdateStylePreference,
+  onOpenStylePicker,
   onSaveAddress,
   onDeleteAddress,
   onRequestReturn,
@@ -99,10 +104,13 @@ export function AccountView({
   wishlists: WishlistDTO[];
   notifications: NotificationDTO[];
   integrations: IntegrationFlags;
+  stylePreference?: StylePreference | null;
   initialTab?: AccountTab;
   onGoogleLogin: () => Promise<UserDTO | null>;
   onLogout: () => Promise<void>;
   onUpdateProfile: (patch: { name: string; mobile: string; city: string; state: string }) => Promise<void>;
+  onUpdateStylePreference?: (pref: StylePreference) => Promise<void>;
+  onOpenStylePicker?: () => void;
   onSaveAddress: (addr: Omit<SavedAddress, 'id'> & { id?: string }) => Promise<void>;
   onDeleteAddress: (id: string) => Promise<void>;
   onRequestReturn: (payload: Omit<ReturnRequest, 'id' | 'status' | 'createdAt'>) => Promise<void>;
@@ -155,6 +163,23 @@ export function AccountView({
   const [myTickets, setMyTickets] = useState<TicketDTO[]>([]);
   const [marketingOptIn, setMarketingOptIn] = useState<boolean>(authUser?.marketingOptIn ?? true);
   const [deleteReason, setDeleteReason] = useState('');
+  const [savingStyle, setSavingStyle] = useState(false);
+
+  const activeStylePref: StylePreference | null =
+    stylePreference ?? authUser?.stylePreference ?? customer?.stylePreference ?? null;
+
+  const handleStyleChange = async (pref: StylePreference) => {
+    if (!onUpdateStylePreference || savingStyle) return;
+    setSavingStyle(true);
+    try {
+      await onUpdateStylePreference(pref);
+      onNotify(`Style preference updated to ${pref === 'men' ? 'MEN' : 'WOMEN'}.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to update style preference.', 'error');
+    } finally {
+      setSavingStyle(false);
+    }
+  };
 
   useEffect(() => {
     if (initialTab) setTab(initialTab);
@@ -492,7 +517,17 @@ export function AccountView({
             <h1 className="font-display text-2xl font-bold text-[#101828] sm:text-3xl">
               {customer.name}
             </h1>
-            <p className="text-xs text-[#667085]">{customer.email}</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#667085]">
+              <span>{customer.email}</span>
+              {activeStylePref && (
+                <>
+                  <span>·</span>
+                  <span className="font-semibold uppercase tracking-[0.14em] text-[#111315]">
+                    {activeStylePref === 'men' ? 'Style: MEN' : 'Style: WOMEN'}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
         <button
@@ -525,37 +560,97 @@ export function AccountView({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => onNavigate({ view: 'cart' })}
+            className="flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F5F8FC] hover:text-[#101828]"
+          >
+            <ShoppingBag className="h-4 w-4 shrink-0" />
+            <span>My Cart</span>
+          </button>
         </nav>
 
         <div className="lg:col-span-9 space-y-6">
           {tab === 'profile' && (
-            <form onSubmit={handleProfileSave} className="rounded-3xl border border-[#E6ECF5] bg-white p-6 space-y-4 max-w-xl">
-              <h2 className="text-lg font-bold text-[#101828]">Personal Information</h2>
-              <div>
-                <label className="text-xs font-semibold text-[#475569]">Full Name</label>
-                <input
-                  required
-                  value={pName}
-                  onChange={(e) => setPName(e.target.value)}
-                  className="mt-1.5 h-11 w-full rounded-xl border border-[#E6ECF5] bg-[#F5F8FC] px-3.5 text-sm"
-                />
+            <div className="space-y-6 max-w-xl">
+              <div className="rounded-3xl border border-[#E6ECF5] bg-white p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#667085]">
+                      Style Preference
+                    </p>
+                    <h2 className="mt-1 text-lg font-bold text-[#101828]">
+                      {activeStylePref === 'men'
+                        ? 'MEN Wardrobe Edit'
+                        : activeStylePref === 'women'
+                          ? 'WOMEN Wardrobe Edit'
+                          : 'Not Selected Yet'}
+                    </h2>
+                  </div>
+                  {onOpenStylePicker && (
+                    <button
+                      type="button"
+                      onClick={onOpenStylePicker}
+                      className="rounded-full border border-[#101828] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#101828] transition hover:bg-[#101828] hover:text-white"
+                    >
+                      Edit Style Preference
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  {(['men', 'women'] as const).map((pref) => {
+                    const selected = activeStylePref === pref;
+                    return (
+                      <button
+                        key={pref}
+                        type="button"
+                        disabled={savingStyle}
+                        onClick={() => void handleStyleChange(pref)}
+                        className={`flex items-center justify-between rounded-xl border px-4 py-3 text-xs font-bold uppercase tracking-[0.16em] transition ${
+                          selected
+                            ? 'border-[#101828] bg-[#101828] text-white'
+                            : 'border-[#E6ECF5] bg-[#F5F8FC] text-[#344054] hover:border-[#101828]'
+                        } disabled:opacity-60`}
+                      >
+                        <span>{pref === 'men' ? 'MEN' : 'WOMEN'}</span>
+                        {selected && <Check className="h-4 w-4" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-[#667085]">
+                  Tailors your home storefront and curated recommendations. You can switch between MEN and WOMEN anytime.
+                </p>
               </div>
-              <div>
-                <label className="text-xs font-semibold text-[#475569]">Mobile Number</label>
-                <input
-                  value={pMobile}
-                  onChange={(e) => setPMobile(e.target.value)}
-                  placeholder="+91"
-                  className="mt-1.5 h-11 w-full rounded-xl border border-[#E6ECF5] bg-[#F5F8FC] px-3.5 text-sm"
-                />
-              </div>
-              <button
-                type="submit"
-                className="rounded-full bg-[#101828] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#2563FF]"
-              >
-                Save Changes
-              </button>
-            </form>
+
+              <form onSubmit={handleProfileSave} className="rounded-3xl border border-[#E6ECF5] bg-white p-6 space-y-4">
+                <h2 className="text-lg font-bold text-[#101828]">Personal Information</h2>
+                <div>
+                  <label className="text-xs font-semibold text-[#475569]">Full Name</label>
+                  <input
+                    required
+                    value={pName}
+                    onChange={(e) => setPName(e.target.value)}
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#E6ECF5] bg-[#F5F8FC] px-3.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#475569]">Mobile Number</label>
+                  <input
+                    value={pMobile}
+                    onChange={(e) => setPMobile(e.target.value)}
+                    placeholder="+91"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#E6ECF5] bg-[#F5F8FC] px-3.5 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-full bg-[#101828] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#2563FF]"
+                >
+                  Save Changes
+                </button>
+              </form>
+            </div>
           )}
 
           {tab === 'orders' && (
@@ -1006,6 +1101,41 @@ export function AccountView({
           )}
           {tab === 'settings' && (
             <div className="space-y-6 max-w-xl">
+              <div className="rounded-3xl border border-[#E6ECF5] bg-white p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold text-[#101828]">Edit Style Preference</h2>
+                  {onOpenStylePicker && (
+                    <button
+                      type="button"
+                      onClick={onOpenStylePicker}
+                      className="text-xs font-semibold text-[#101828] underline underline-offset-4 hover:text-[#2563FF]"
+                    >
+                      Open visual picker
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  {(['men', 'women'] as const).map((pref) => {
+                    const selected = activeStylePref === pref;
+                    return (
+                      <button
+                        key={pref}
+                        type="button"
+                        disabled={savingStyle}
+                        onClick={() => void handleStyleChange(pref)}
+                        className={`flex items-center justify-between rounded-xl border px-4 py-3 text-xs font-bold uppercase tracking-[0.16em] transition ${
+                          selected
+                            ? 'border-[#101828] bg-[#101828] text-white'
+                            : 'border-[#E6ECF5] bg-[#F5F8FC] text-[#344054] hover:border-[#101828]'
+                        } disabled:opacity-60`}
+                      >
+                        <span>{pref === 'men' ? 'MEN' : 'WOMEN'}</span>
+                        {selected && <Check className="h-4 w-4" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="rounded-3xl border border-[#E6ECF5] bg-white p-6 space-y-4">
                 <h2 className="text-lg font-bold text-[#101828]">Communication Preferences</h2>
                 <label className="flex cursor-pointer items-center justify-between gap-4 text-sm">

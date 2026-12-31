@@ -19,13 +19,14 @@ import { MobileBottomNav } from './components/storefront/MobileBottomNav';
 import { ProductDetailView } from './components/storefront/ProductDetailView';
 import { QuickViewModal } from './components/storefront/QuickViewModal';
 import { ShopView } from './components/storefront/ShopView';
+import { StyleOnboardingModal } from './components/storefront/StyleOnboardingModal';
 import { SupportWidget } from './components/storefront/SupportWidget';
 import { AiShopperWidget } from './components/storefront/AiShopperWidget';
 import { SupportView, TrackOrderView } from './components/storefront/SupportTrackView';
 import { Toast, ToastMessage } from './components/ui/Toast';
 import { api } from './services/api';
 import { useStore } from './store/useStore';
-import { AdminSection, StorefrontRoute } from './types';
+import { AdminSection, StorefrontRoute, StylePreference } from './types';
 
 const ADMIN_PATH = '/admin';
 const LEGACY_ADMIN_PATH = '/vyraan-control';
@@ -83,6 +84,7 @@ export default function App() {
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const [quickViewId, setQuickViewId] = useState<string | null>(null);
+  const [styleModalOpen, setStyleModalOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [adminSessionState, setAdminSessionState] = useState<'idle' | 'checking' | 'verified' | 'denied'>('idle');
 
@@ -373,11 +375,19 @@ export default function App() {
       ? state.orders.find((o) => o.id === route.orderId)
       : undefined;
 
+  const activeStylePreference: StylePreference | null = store.authUser?.stylePreference ?? null;
+  const needsStyleOnboarding =
+    store.authReady &&
+    Boolean(store.authUser) &&
+    Boolean(state.session.customer) &&
+    !activeStylePreference &&
+    store.authUser?.role !== 'super_admin';
+
   const routeKey =
     route.view === 'product'
       ? `product-${route.productId}`
       : route.view === 'shop'
-        ? `shop-${route.category ?? 'all'}-${route.subcategory ?? 'all'}-${route.brand ?? 'all'}-${route.query ?? ''}-${route.collection ?? ''}`
+        ? `shop-${route.gender ?? 'all'}-${route.category ?? 'all'}-${route.subcategory ?? 'all'}-${route.brand ?? 'all'}-${route.query ?? ''}-${route.collection ?? ''}`
         : route.view === 'account'
           ? `account-${route.tab ?? 'profile'}`
           : route.view;
@@ -394,6 +404,7 @@ export default function App() {
           cartCount={totalCartItems}
           wishlistCount={state.wishlist.length}
           customerName={state.session.customer?.name}
+          stylePreference={activeStylePreference}
           onNavigate={navigate}
           onOpenCartDrawer={() => setCartDrawerOpen(true)}
         />
@@ -447,6 +458,7 @@ export default function App() {
                   banners={state.banners}
                   wishlist={state.wishlist}
                   compareIds={compareIds}
+                  stylePreference={activeStylePreference}
                   onNavigate={navigate}
                   onAddToCart={(id) => handleAddToCart(id, 1)}
                   onToggleWishlist={handleToggleWishlist}
@@ -463,6 +475,7 @@ export default function App() {
                   products={state.products}
                   wishlist={state.wishlist}
                   compareIds={compareIds}
+                  initialGender={route.gender}
                   initialCategory={route.category}
                   initialSubcategory={route.subcategory}
                   initialBrand={route.brand}
@@ -592,6 +605,7 @@ export default function App() {
                   wishlists={store.wishlists}
                   notifications={store.notifications}
                   integrations={store.integrations}
+                  stylePreference={activeStylePreference}
                   initialTab={route.tab}
                   onGoogleLogin={async () => {
                     const user = await store.loginWithGoogle();
@@ -606,6 +620,8 @@ export default function App() {
                   }}
                   onLogout={store.logoutAccount}
                   onUpdateProfile={store.updateCustomerProfile}
+                  onUpdateStylePreference={store.updateStylePreference}
+                  onOpenStylePicker={() => setStyleModalOpen(true)}
                   onSaveAddress={store.saveCustomerAddress}
                   onDeleteAddress={store.deleteCustomerAddress}
                   onRequestReturn={store.requestReturn}
@@ -712,6 +728,19 @@ export default function App() {
           onAddToCart={(id, qty = 1) => handleAddToCart(id, qty)}
         />
         <SupportWidget brand={state.brand} onNavigate={navigate} />
+
+        <StyleOnboardingModal
+          open={needsStyleOnboarding || styleModalOpen}
+          customerName={state.session.customer?.name}
+          currentPreference={activeStylePreference}
+          allowClose={!needsStyleOnboarding}
+          onClose={() => setStyleModalOpen(false)}
+          onSelect={async (pref) => {
+            await store.updateStylePreference(pref);
+            setStyleModalOpen(false);
+            notify(`Style preference saved: ${pref === 'men' ? 'MEN' : 'WOMEN'}.`);
+          }}
+        />
 
         <Toast toast={toast} onDismiss={() => setToast(null)} />
       </div>

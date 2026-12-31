@@ -38,6 +38,9 @@ export type UpiPaymentStatus =
 
 export type PaymentMethod = 'COD' | 'UPI' | 'Razorpay';
 
+export type StylePreference = 'men' | 'women';
+export type ProductGender = 'men' | 'women' | 'unisex';
+
 export interface Brand {
   id: string;
   name: string;
@@ -103,6 +106,7 @@ export interface Product {
   warrantyInfo?: string;
   priceDrop?: boolean;
   clearance?: boolean;
+  gender?: ProductGender;
   createdAt: string;
 }
 
@@ -192,6 +196,7 @@ export interface Customer {
   joinedAt: string;
   addresses: SavedAddress[];
   status?: 'Active' | 'Suspended';
+  stylePreference?: StylePreference | null;
   isDemoAccount?: boolean;
 }
 
@@ -384,7 +389,15 @@ export type AdminSection =
 
 export type StorefrontRoute =
   | { view: 'home' }
-  | { view: 'shop'; category?: string; subcategory?: string; brand?: string; query?: string; collection?: string }
+  | {
+      view: 'shop';
+      category?: string;
+      subcategory?: string;
+      brand?: string;
+      query?: string;
+      collection?: string;
+      gender?: ProductGender;
+    }
   | { view: 'product'; productId: string }
   | { view: 'cart' }
   | { view: 'checkout' }

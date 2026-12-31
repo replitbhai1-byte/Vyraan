@@ -26,7 +26,7 @@ import {
   type AdminCatalogAnalyticsDTO,
   type AdminCatalogProductDTO,
 } from '../../services/api';
-import { ArtworkKey, Brand, Category, Product } from '../../types';
+import { ArtworkKey, Brand, Category, Product, ProductGender } from '../../types';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ProductArtwork } from '../ui/ProductArtwork';
 import { ProductEditor } from './ProductEditor';
@@ -56,6 +56,13 @@ export function AdminProducts({
   // Filters, search (debounced), sorting & pagination
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [genderFilter, setGenderFilter] = useState<'all' | ProductGender>('all');
+  const [genderCounts, setGenderCounts] = useState<{ all: number; men: number; women: number; unisex: number }>({
+    all: 0,
+    men: 0,
+    women: 0,
+    unisex: 0,
+  });
   const [catFilter, setCatFilter] = useState('all');
   const [brandFilter, setBrandFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -77,6 +84,7 @@ export function AdminProducts({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkCatId, setBulkCatId] = useState(categories[0]?.id || '');
+  const [bulkGender, setBulkGender] = useState<ProductGender>('unisex');
   const [bulkDiscount, setBulkDiscount] = useState('10');
   const [bulkStock, setBulkStock] = useState('25');
 
@@ -115,6 +123,7 @@ export function AdminProducts({
       const [listRes, analyticsRes] = await Promise.all([
         api.adminCatalogList({
           q: debouncedQuery || undefined,
+          gender: genderFilter !== 'all' ? genderFilter : undefined,
           categoryId: catFilter !== 'all' ? catFilter : undefined,
           brandId: brandFilter !== 'all' ? brandFilter : undefined,
           status: statusFilter !== 'all' ? statusFilter : undefined,
@@ -127,13 +136,14 @@ export function AdminProducts({
       ]);
       setRows(listRes.products);
       setTotal(listRes.total);
+      if (listRes.genderCounts) setGenderCounts(listRes.genderCounts);
       setAnalytics(analyticsRes);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to load catalog.');
     } finally {
       setLoading(false);
     }
-  }, [debouncedQuery, catFilter, brandFilter, statusFilter, stockFilter, sortBy, page, limit, onNotify]);
+  }, [debouncedQuery, genderFilter, catFilter, brandFilter, statusFilter, stockFilter, sortBy, page, limit, onNotify]);
 
   useEffect(() => {
     if (!editorOpen && !importerTab) {
@@ -158,7 +168,15 @@ export function AdminProducts({
   };
 
   const runBulkAction = async (
-    action: 'publish' | 'unpublish' | 'archive' | 'delete' | 'set_category' | 'set_discount' | 'set_stock'
+    action:
+      | 'publish'
+      | 'unpublish'
+      | 'archive'
+      | 'delete'
+      | 'set_category'
+      | 'set_gender'
+      | 'set_discount'
+      | 'set_stock'
   ) => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
@@ -168,6 +186,7 @@ export function AdminProducts({
         productIds: ids,
         action,
         ...(action === 'set_category' ? { categoryId: bulkCatId } : {}),
+        ...(action === 'set_gender' ? { gender: bulkGender } : {}),
         ...(action === 'set_discount' ? { discountPercent: Number(bulkDiscount || 0) } : {}),
         ...(action === 'set_stock' ? { stock: Math.max(0, Math.floor(Number(bulkStock || 0))) } : {}),
       });
@@ -189,7 +208,7 @@ export function AdminProducts({
       onNotify('No products to export.');
       return;
     }
-    const headers = ['ID', 'Name', 'SKU', 'Category', 'Brand', 'MRP', 'Price', 'Stock', 'Status', 'Units Sold', 'Revenue'];
+    const headers = ['ID', 'Name', 'SKU', 'Gender', 'Category', 'Brand', 'MRP', 'Price', 'Stock', 'Status', 'Units Sold', 'Revenue'];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [
       headers.join(','),
@@ -198,6 +217,7 @@ export function AdminProducts({
           p.id,
           p.name,
           p.sku,
+          (p.gender || 'unisex').toUpperCase(),
           p.categoryName || catMap.get(p.categoryId)?.name || '',
           p.brandName || '',
           p.mrp,
@@ -425,6 +445,40 @@ export function AdminProducts({
         </div>
       )}
 
+      {/* Gender Segmented Switch */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            { id: 'all', label: 'All Products', count: genderCounts.all },
+            { id: 'men', label: 'MEN', count: genderCounts.men },
+            { id: 'women', label: 'WOMEN', count: genderCounts.women },
+            { id: 'unisex', label: 'UNISEX', count: genderCounts.unisex },
+          ] as const
+        ).map((tab) => {
+          const active = genderFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setGenderFilter(tab.id);
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold transition ${
+                active
+                  ? 'border-[#101828] bg-[#101828] text-white'
+                  : 'border-[#E6ECF5] bg-white text-[#475569] hover:border-[#101828]'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className={`font-mono text-[10px] ${active ? 'text-white/75' : 'text-[#98A2B3]'}`}>
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Search & Multi-Filter Bar */}
       <div className="rounded-2xl border border-[#E6ECF5] bg-white p-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -438,6 +492,19 @@ export function AdminProducts({
               className="h-10 w-full rounded-full border border-[#D0D5DD] pl-10 pr-4 text-xs outline-none focus:border-[#2563FF]"
             />
           </div>
+          <select
+            value={genderFilter}
+            onChange={(e) => {
+              setGenderFilter(e.target.value as 'all' | ProductGender);
+              setPage(1);
+            }}
+            className="h-10 rounded-full border border-[#D0D5DD] bg-white px-3.5 text-xs font-medium"
+          >
+            <option value="all">All Genders</option>
+            <option value="men">Men</option>
+            <option value="women">Women</option>
+            <option value="unisex">Unisex</option>
+          </select>
           <select
             value={catFilter}
             onChange={(e) => {
@@ -562,6 +629,25 @@ export function AdminProducts({
             </button>
           </div>
           <div className="flex items-center gap-1">
+            <select
+              value={bulkGender}
+              onChange={(e) => setBulkGender(e.target.value as ProductGender)}
+              className="h-7 rounded-lg border border-[#BFDBFE] bg-white px-2 text-[11px]"
+            >
+              <option value="men">Men</option>
+              <option value="women">Women</option>
+              <option value="unisex">Unisex</option>
+            </select>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void runBulkAction('set_gender')}
+              className="rounded-lg bg-white border border-[#BFDBFE] px-2.5 py-1 font-bold text-[#1D4ED8]"
+            >
+              Set Gender
+            </button>
+          </div>
+          <div className="flex items-center gap-1">
             <input
               type="number"
               min={0}
@@ -623,6 +709,7 @@ export function AdminProducts({
               </th>
               <th className="px-3 py-3">Product</th>
               <th className="px-3 py-3">SKU</th>
+              <th className="px-3 py-3">Gender</th>
               <th className="px-3 py-3">Category</th>
               <th className="px-3 py-3">Price / MRP</th>
               <th className="px-3 py-3">Stock</th>
@@ -636,14 +723,14 @@ export function AdminProducts({
             {loading ? (
               Array.from({ length: 6 }).map((_, i) => (
                 <tr key={i} className="animate-pulse">
-                  <td colSpan={10} className="px-4 py-4">
+                  <td colSpan={11} className="px-4 py-4">
                     <div className="h-8 rounded-lg bg-slate-100" />
                   </td>
                 </tr>
               ))
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={10} className="px-4 py-14 text-center text-xs text-[#667085]">
+                <td colSpan={11} className="px-4 py-14 text-center text-xs text-[#667085]">
                   <Package className="mx-auto h-9 w-9 text-slate-300" />
                   <p className="mt-2 font-semibold text-[#101828]">No products match your filters.</p>
                   <p className="mt-0.5">Clear filters or click &ldquo;+ Add Product&rdquo;.</p>
@@ -685,6 +772,19 @@ export function AdminProducts({
                       </div>
                     </td>
                     <td className="px-3 py-3 font-mono text-[11px] text-[#475569]">{p.sku}</td>
+                    <td className="px-3 py-3 whitespace-nowrap">
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          p.gender === 'men'
+                            ? 'bg-slate-900 text-white'
+                            : p.gender === 'women'
+                              ? 'bg-[#F5EDE4] text-[#5C3D2E]'
+                              : 'bg-slate-100 text-[#475569]'
+                        }`}
+                      >
+                        {p.gender === 'men' ? 'Men' : p.gender === 'women' ? 'Women' : 'Unisex'}
+                      </span>
+                    </td>
                     <td className="px-3 py-3 text-[#475569]">
                       {p.categoryName || catMap.get(p.categoryId)?.name || '—'}
                     </td>

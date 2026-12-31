@@ -53,6 +53,7 @@ interface CatalogSnapshotItem {
   tags: string[];
   image: string;
   artworkKey: string;
+  gender: string;
   bestSeller: boolean;
   trending: boolean;
   newArrival: boolean;
@@ -146,27 +147,31 @@ async function getStoreSnapshot(): Promise<CachedStoreSnapshot> {
         : 'All displayed prices are inclusive of applicable GST.',
   };
 
-  const catalog: CatalogSnapshotItem[] = prodRows.map((p) => ({
-    id: p.id,
-    slug: p.slug,
-    name: p.name,
-    description: (p.shortDescription || p.description || '').slice(0, 140),
-    category: catMap.get(p.categoryId) || 'Catalog',
-    subcategory: p.subcategory || '',
-    brand: (p.brandId ? brandMap.get(p.brandId) : '') || 'VYRAAN',
-    price: p.price,
-    mrp: p.mrp,
-    stock: p.stock,
-    rating: Number(p.rating || 0),
-    colors: Array.isArray(p.colors) ? p.colors : [],
-    sizes: Array.isArray(p.sizes) ? p.sizes : [],
-    tags: Array.isArray(p.tags) ? p.tags.slice(0, 6) : [],
-    image: p.image || '',
-    artworkKey: p.artworkKey || '',
-    bestSeller: Boolean(p.bestSeller),
-    trending: Boolean(p.trending),
-    newArrival: Boolean(p.newArrival),
-  }));
+  const activeCatIds = new Set(catRows.filter((c) => c.active).map((c) => c.id));
+  const catalog: CatalogSnapshotItem[] = prodRows
+    .filter((p) => activeCatIds.has(p.categoryId))
+    .map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      description: (p.shortDescription || p.description || '').slice(0, 140),
+      category: catMap.get(p.categoryId) || 'Catalog',
+      subcategory: p.subcategory || '',
+      brand: (p.brandId ? brandMap.get(p.brandId) : '') || 'VYRAAN',
+      price: p.price,
+      mrp: p.mrp,
+      stock: p.stock,
+      rating: Number(p.rating || 0),
+      colors: Array.isArray(p.colors) ? p.colors : [],
+      sizes: Array.isArray(p.sizes) ? p.sizes : [],
+      tags: Array.isArray(p.tags) ? p.tags.slice(0, 6) : [],
+      image: p.image || '',
+      artworkKey: p.artworkKey || '',
+      gender: p.gender || 'unisex',
+      bestSeller: Boolean(p.bestSeller),
+      trending: Boolean(p.trending),
+      newArrival: Boolean(p.newArrival),
+    }));
 
   snapshotCache = { fetchedAt: now, catalog, storeContext };
   return snapshotCache;
@@ -218,6 +223,7 @@ aiShopperRouter.post('/shopper', async (req, res) => {
       mrp: item.mrp,
       stock: item.stock,
       rating: item.rating,
+      gender: item.gender,
       bestSeller: item.bestSeller,
       trending: item.trending,
       newArrival: item.newArrival,

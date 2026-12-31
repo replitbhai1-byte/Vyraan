@@ -11,7 +11,31 @@ import {
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import defaultFirebaseConfig from '../../firebase-applet-config.json';
+
+const envConfig = {
+  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || '').trim(),
+  authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
+  projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim(),
+  storageBucket: (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '').trim(),
+  messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim(),
+  appId: (import.meta.env.VITE_FIREBASE_APP_ID || '').trim(),
+};
+
+const hasCompleteEnvConfig = Boolean(
+  envConfig.apiKey && envConfig.authDomain && envConfig.projectId && envConfig.appId
+);
+
+const firebaseConfig = hasCompleteEnvConfig
+  ? {
+      apiKey: envConfig.apiKey,
+      authDomain: envConfig.authDomain,
+      projectId: envConfig.projectId,
+      ...(envConfig.storageBucket ? { storageBucket: envConfig.storageBucket } : {}),
+      ...(envConfig.messagingSenderId ? { messagingSenderId: envConfig.messagingSenderId } : {}),
+      appId: envConfig.appId,
+    }
+  : defaultFirebaseConfig;
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -41,11 +65,12 @@ export function formatFirebaseAuthError(err: unknown): {
   const hostname = getCurrentHostname();
 
   if (rawCode === 'auth/unauthorized-domain' || rawMessage.includes('auth/unauthorized-domain')) {
+    const activeProjectId = app.options.projectId || 'current project';
     return {
       code: 'auth/unauthorized-domain',
       isUnauthorizedDomain: true,
       hostname,
-      message: `This website domain (${hostname || 'current domain'}) is not yet authorized for Google Sign-In. Add "${hostname || 'your-domain'}" in Firebase Console → Authentication → Settings → Authorized Domains (hostname only, without https:// or paths), then try again. You can also sign in with Email & Password below.`,
+      message: `This website domain (${hostname || 'current domain'}) is not yet authorized for Google Sign-In in Firebase project "${activeProjectId}". Add "${hostname || 'your-domain'}" in Firebase Console (${activeProjectId}) → Authentication → Settings → Authorized Domains (hostname only, without https:// or paths), then try again. You can also sign in with Email & Password below.`,
     };
   }
   if (rawCode === 'auth/popup-blocked') {

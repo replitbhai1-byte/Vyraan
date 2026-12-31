@@ -1,13 +1,49 @@
-import { ArrowRight, ChevronDown, Clock, Flame, Grid, Heart, HelpCircle, Menu, Mic, MicOff, Search, ShoppingBag, Sparkles, TrendingUp, Truck, User, X } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronDown,
+  Clock,
+  Heart,
+  HelpCircle,
+  Menu,
+  Mic,
+  MicOff,
+  Search,
+  ShoppingBag,
+  TrendingUp,
+  Truck,
+  User,
+  X,
+} from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ACCESSORIES_SUBCATEGORIES,
+  CLOTHING_SUBCATEGORIES,
+  FASHION_IMAGES,
+  FASHION_TRENDING_SEARCHES,
+  matchesGenderFilter,
+  MEN_ACCESSORIES_SUBCATEGORIES,
+  MEN_CLOTHING_SUBCATEGORIES,
+  WOMEN_ACCESSORIES_SUBCATEGORIES,
+  WOMEN_CLOTHING_SUBCATEGORIES,
+} from '../../data/fashion';
 import { formatINR } from '../../data/seed';
 import { useScrollY } from '../../hooks/useMotion';
 import { api } from '../../services/api';
-import { ArtworkKey, BrandSettings, Category, HomepageSettings, Product, StorefrontRoute } from '../../types';
+import {
+  ArtworkKey,
+  BrandSettings,
+  Category,
+  HomepageSettings,
+  Product,
+  StorefrontRoute,
+  StylePreference,
+} from '../../types';
 import { BrandLogo } from '../ui/BrandLogo';
 import { ProductArtwork } from '../ui/ProductArtwork';
 
 const SEARCH_HISTORY_KEY = 'vyraan_search_history_v1';
+
+type MegaKey = 'men' | 'women' | 'clothing' | 'accessories' | null;
 
 interface HeaderProps {
   brand: BrandSettings;
@@ -18,6 +54,7 @@ interface HeaderProps {
   cartCount: number;
   wishlistCount: number;
   customerName?: string;
+  stylePreference?: StylePreference | null;
   onNavigate: (route: StorefrontRoute) => void;
   onOpenCartDrawer: () => void;
 }
@@ -25,12 +62,12 @@ interface HeaderProps {
 export function Header({
   brand,
   homepage,
-  categories,
   products,
   route,
   cartCount,
   wishlistCount,
   customerName,
+  stylePreference,
   onNavigate,
   onOpenCartDrawer,
 }: HeaderProps) {
@@ -40,7 +77,17 @@ export function Header({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [remoteSuggestions, setRemoteSuggestions] = useState<
-    { id: string; slug: string; name: string; price: number; mrp: number; image: string; subcategory: string; artworkKey?: string }[]
+    {
+      id: string;
+      slug: string;
+      name: string;
+      price: number;
+      mrp: number;
+      image: string;
+      subcategory: string;
+      gender?: string;
+      artworkKey?: string;
+    }[]
   >([]);
   const [trendingQueries, setTrendingQueries] = useState<{ query: string; count: number }[]>([]);
   const [searchHistory, setSearchHistory] = useState<string[]>(() => {
@@ -53,7 +100,7 @@ export function Header({
     }
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [megaCategorySlug, setMegaCategorySlug] = useState<string | null>(null);
+  const [megaKey, setMegaKey] = useState<MegaKey>(null);
   const [cartBump, setCartBump] = useState(false);
   const prevCartCount = useRef(cartCount);
   const searchRef = useRef<HTMLDivElement>(null);
@@ -76,7 +123,7 @@ export function Header({
         setSearchOpen(false);
       }
       if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
-        setMegaCategorySlug(null);
+        setMegaKey(null);
       }
     }
     document.addEventListener('mousedown', handleOutside);
@@ -158,26 +205,31 @@ export function Header({
       .slice(0, 5);
   }, [remoteSuggestions, products, searchQuery]);
 
-  const activeMegaCategory = useMemo(
-    () => categories.find((c) => c.slug === megaCategorySlug) ?? null,
-    [categories, megaCategorySlug]
-  );
-
   const megaProducts = useMemo(() => {
-    if (!activeMegaCategory) return [];
-    return products
-      .filter((p) => p.status === 'Published' && p.categoryId === activeMegaCategory.id)
-      .slice(0, 3);
-  }, [products, activeMegaCategory]);
+    const published = products.filter((p) => p.status === 'Published');
+    if (megaKey === 'men') {
+      return published.filter((p) => matchesGenderFilter(p.gender, 'men')).slice(0, 2);
+    }
+    if (megaKey === 'women') {
+      return published.filter((p) => matchesGenderFilter(p.gender, 'women')).slice(0, 2);
+    }
+    if (megaKey === 'clothing') {
+      return published.filter((p) => p.categoryId === 'cat-clothing').slice(0, 2);
+    }
+    if (megaKey === 'accessories') {
+      return published.filter((p) => p.categoryId === 'cat-accessories').slice(0, 2);
+    }
+    return [];
+  }, [products, megaKey]);
 
-  const openMega = (slug: string) => {
+  const openMega = (key: MegaKey) => {
     if (megaTimer.current) window.clearTimeout(megaTimer.current);
-    setMegaCategorySlug(slug);
+    setMegaKey(key);
   };
 
   const scheduleCloseMega = () => {
     if (megaTimer.current) window.clearTimeout(megaTimer.current);
-    megaTimer.current = window.setTimeout(() => setMegaCategorySlug(null), 160);
+    megaTimer.current = window.setTimeout(() => setMegaKey(null), 160);
   };
 
   const runSearch = (term: string) => {
@@ -239,67 +291,89 @@ export function Header({
     runSearch(searchQuery);
   };
 
-  const mainCategories = categories.slice(0, 3);
+  const go = (next: StorefrontRoute) => {
+    setMegaKey(null);
+    setMobileMenuOpen(false);
+    onNavigate(next);
+  };
+
+  const navActive = {
+    home: route.view === 'home',
+    men: route.view === 'shop' && route.gender === 'men',
+    women: route.view === 'shop' && route.gender === 'women',
+    clothing: route.view === 'shop' && route.category === 'clothing' && !route.gender,
+    accessories: route.view === 'shop' && route.category === 'accessories' && !route.gender,
+    new: route.view === 'shop' && route.collection === 'new',
+    sale: route.view === 'shop' && (route.collection === 'price-drop' || route.collection === 'sale' || route.collection === 'clearance'),
+  };
+
+  const megaEditorialImage =
+    megaKey === 'men'
+      ? FASHION_IMAGES.onboardingMen
+      : megaKey === 'women'
+        ? FASHION_IMAGES.onboardingWomen
+        : megaKey === 'accessories'
+          ? FASHION_IMAGES.accessoriesEdit
+          : FASHION_IMAGES.clothingEdit;
 
   return (
     <div ref={headerRef} onMouseLeave={scheduleCloseMega} className="sticky top-0 z-40 w-full">
       {/* Slim Utility Bar */}
       {homepage.showAnnouncement && (
-        <div className="bg-[#0B1221] text-white border-b border-white/10">
+        <div className="bg-[#0B0D10] text-white border-b border-white/10">
           <div className="mx-auto flex h-8 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10 text-[11px]">
-            <p className="truncate text-slate-300">{homepage.announcementText}</p>
+            <p className="truncate tracking-wide text-stone-300">{homepage.announcementText}</p>
             <div className="hidden md:flex items-center gap-5 shrink-0">
+              {stylePreference && (
+                <button
+                  type="button"
+                  onClick={() => go({ view: 'shop', gender: stylePreference })}
+                  className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-stone-200 hover:text-white transition-colors whitespace-nowrap"
+                >
+                  Edit: {stylePreference === 'men' ? 'MEN' : 'WOMEN'}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => onNavigate({ view: 'track-order' })}
-                className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+                onClick={() => go({ view: 'track-order' })}
+                className="inline-flex items-center gap-1.5 text-stone-300 hover:text-white transition-colors whitespace-nowrap"
               >
-                <Truck className="h-3 w-3 text-[#00C8FF]" /> Track Order
+                <Truck className="h-3 w-3" /> Track Order
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate({ view: 'support' })}
-                className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+                onClick={() => go({ view: 'support' })}
+                className="inline-flex items-center gap-1.5 text-stone-300 hover:text-white transition-colors whitespace-nowrap"
               >
-                <HelpCircle className="h-3 w-3 text-[#00C8FF]" /> Support
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate({ view: 'shop', collection: 'price-drop' })}
-                className="inline-flex items-center gap-1.5 text-[#7DD3FC] hover:text-white font-semibold transition-colors whitespace-nowrap"
-              >
-                Deals &amp; Offers
+                <HelpCircle className="h-3 w-3" /> Support
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Main Sticky Frosted Navigation Bar */}
+      {/* Main Sticky Editorial Navigation Bar */}
       <header
         className={`glass-nav border-b transition-all duration-300 ${
           scrolled
-            ? 'border-[#D9E3F0] shadow-[0_12px_36px_-18px_rgba(16,24,40,0.18)]'
-            : 'border-[#E6ECF5]'
+            ? 'border-stone-200/90 shadow-[0_12px_36px_-18px_rgba(11,13,16,0.16)]'
+            : 'border-stone-200/70'
         }`}
       >
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:gap-6 lg:px-10">
-          {/* Brand */}
+          {/* Left: Mobile menu + Brand */}
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="rounded-xl p-2 text-[#101828] hover:bg-[#F5F8FC] lg:hidden"
+              className="rounded-lg p-2 text-[#111315] hover:bg-stone-100 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMegaCategorySlug(null);
-                onNavigate({ view: 'home' });
-              }}
+              onClick={() => go({ view: 'home' })}
               className="focus:outline-none whitespace-nowrap shrink-0"
               aria-label={`${brand.name} Home`}
             >
@@ -307,185 +381,282 @@ export function Header({
             </button>
           </div>
 
-          {/* Prominent Centered Marketplace Search Bar */}
-          <div className="relative hidden md:block flex-1 max-w-2xl mx-2 lg:mx-6" ref={searchRef}>
-            <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-4 h-4 w-4 text-[#667085]" />
-              <input
-                type="search"
-                value={searchQuery}
-                onFocus={() => setSearchOpen(true)}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setSearchOpen(true);
-                }}
-                placeholder="Search fashion, wireless earbuds, chargers, homeware..."
-                aria-label="Search products"
-                className="h-11 w-full rounded-xl border border-[#DCE4F0] bg-[#F5F8FC] pl-11 pr-32 text-xs sm:text-[13px] font-medium text-[#101828] placeholder:text-[#667085] transition-all focus:border-[#2563FF] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#2563FF]/10"
+          {/* Center: Single-Line Premium Fashion Navigation */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden lg:flex items-center gap-5 xl:gap-7 shrink-0"
+          >
+            <button
+              type="button"
+              onMouseEnter={() => setMegaKey(null)}
+              onClick={() => go({ view: 'home' })}
+              className={`py-2 text-[11.5px] font-semibold uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                navActive.home
+                  ? 'border-[#111315] text-[#111315]'
+                  : 'border-transparent text-stone-600 hover:text-[#111315]'
+              }`}
+            >
+              HOME
+            </button>
+
+            <button
+              type="button"
+              onMouseEnter={() => openMega('men')}
+              onClick={() => go({ view: 'shop', gender: 'men' })}
+              className={`inline-flex items-center gap-1 py-2 text-[11.5px] font-semibold uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                navActive.men || megaKey === 'men'
+                  ? 'border-[#111315] text-[#111315]'
+                  : 'border-transparent text-stone-600 hover:text-[#111315]'
+              }`}
+            >
+              <span>MEN</span>
+              <ChevronDown
+                className={`h-3 w-3 opacity-60 transition-transform ${megaKey === 'men' ? 'rotate-180 opacity-100' : ''}`}
               />
+            </button>
+
+            <button
+              type="button"
+              onMouseEnter={() => openMega('women')}
+              onClick={() => go({ view: 'shop', gender: 'women' })}
+              className={`inline-flex items-center gap-1 py-2 text-[11.5px] font-semibold uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                navActive.women || megaKey === 'women'
+                  ? 'border-[#111315] text-[#111315]'
+                  : 'border-transparent text-stone-600 hover:text-[#111315]'
+              }`}
+            >
+              <span>WOMEN</span>
+              <ChevronDown
+                className={`h-3 w-3 opacity-60 transition-transform ${megaKey === 'women' ? 'rotate-180 opacity-100' : ''}`}
+              />
+            </button>
+
+            <button
+              type="button"
+              onMouseEnter={() => openMega('clothing')}
+              onClick={() => go({ view: 'shop', category: 'clothing' })}
+              className={`inline-flex items-center gap-1 py-2 text-[11.5px] font-semibold uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                navActive.clothing || megaKey === 'clothing'
+                  ? 'border-[#111315] text-[#111315]'
+                  : 'border-transparent text-stone-600 hover:text-[#111315]'
+              }`}
+            >
+              <span>CLOTHING</span>
+              <ChevronDown
+                className={`h-3 w-3 opacity-60 transition-transform ${megaKey === 'clothing' ? 'rotate-180 opacity-100' : ''}`}
+              />
+            </button>
+
+            <button
+              type="button"
+              onMouseEnter={() => openMega('accessories')}
+              onClick={() => go({ view: 'shop', category: 'accessories' })}
+              className={`inline-flex items-center gap-1 py-2 text-[11.5px] font-semibold uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                navActive.accessories || megaKey === 'accessories'
+                  ? 'border-[#111315] text-[#111315]'
+                  : 'border-transparent text-stone-600 hover:text-[#111315]'
+              }`}
+            >
+              <span>ACCESSORIES</span>
+              <ChevronDown
+                className={`h-3 w-3 opacity-60 transition-transform ${megaKey === 'accessories' ? 'rotate-180 opacity-100' : ''}`}
+              />
+            </button>
+
+            <button
+              type="button"
+              onMouseEnter={() => setMegaKey(null)}
+              onClick={() => go({ view: 'shop', collection: 'new' })}
+              className={`py-2 text-[11.5px] font-semibold uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                navActive.new
+                  ? 'border-[#111315] text-[#111315]'
+                  : 'border-transparent text-stone-600 hover:text-[#111315]'
+              }`}
+            >
+              NEW ARRIVALS
+            </button>
+
+            <button
+              type="button"
+              onMouseEnter={() => setMegaKey(null)}
+              onClick={() => go({ view: 'shop', collection: 'price-drop' })}
+              className={`py-2 text-[11.5px] font-semibold uppercase tracking-[0.14em] whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                navActive.sale
+                  ? 'border-rose-700 text-rose-700'
+                  : 'border-transparent text-rose-700/85 hover:text-rose-800'
+              }`}
+            >
+              SALE
+            </button>
+          </nav>
+
+          {/* Right Controls: Search toggle, Account, Wishlist, Bag */}
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <div className="relative" ref={searchRef}>
               <button
                 type="button"
-                onClick={handleVoiceSearch}
-                aria-label={voiceListening ? 'Listening for voice search' : 'Voice search'}
-                title="Voice search (en-IN)"
-                className={`absolute right-20 inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                  voiceListening
-                    ? 'bg-rose-100 text-rose-600'
-                    : 'text-[#667085] hover:bg-[#E6ECF5] hover:text-[#2563FF]'
-                }`}
+                onClick={() => setSearchOpen((v) => !v)}
+                aria-label="Search fashion catalog"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-[#111315] transition-colors hover:bg-stone-100"
               >
-                {voiceListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                <Search className="h-[18px] w-[18px]" />
               </button>
-              <button
-                type="submit"
-                aria-label="Submit search"
-                className="absolute right-1.5 inline-flex h-8 items-center gap-1 rounded-lg bg-[#2563FF] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
-              >
-                Search
-              </button>
-            </form>
 
-            {searchOpen && (
-              <div className="absolute inset-x-0 top-12 z-50 overflow-hidden rounded-2xl border border-[#E6ECF5] bg-white shadow-[0_24px_48px_-16px_rgba(16,24,40,0.2)] animate-dropdown">
-                {searchQuery.trim().length === 0 ? (
-                  <div className="p-4 space-y-3">
-                    {searchHistory.length > 0 && (
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#667085]">
-                            <Clock className="h-3 w-3" /> Recent Searches
-                          </span>
-                          <button
-                            type="button"
-                            onClick={clearSearchHistory}
-                            className="text-[11px] font-semibold text-[#2563FF] hover:underline"
-                          >
-                            Clear
-                          </button>
+              {searchOpen && (
+                <div className="fixed inset-x-4 top-[104px] z-50 overflow-hidden border border-stone-200 bg-white shadow-[0_24px_56px_-18px_rgba(11,13,16,0.22)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[400px] animate-dropdown">
+                  <form onSubmit={handleSearchSubmit} className="relative flex items-center border-b border-stone-200">
+                    <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-stone-400" />
+                    <input
+                      type="search"
+                      autoFocus
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search shirts, dresses, jackets, bags, watches..."
+                      aria-label="Search fashion products"
+                      className="h-12 w-full bg-white pl-10 pr-20 text-sm text-[#111315] placeholder:text-stone-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleVoiceSearch}
+                      aria-label={voiceListening ? 'Listening for voice search' : 'Voice search'}
+                      className={`absolute right-10 inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+                        voiceListening ? 'bg-rose-100 text-rose-700' : 'text-stone-500 hover:bg-stone-100'
+                      }`}
+                    >
+                      {voiceListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSearchOpen(false)}
+                      aria-label="Close search"
+                      className="absolute right-2 inline-flex h-8 w-8 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </form>
+
+                  {searchQuery.trim().length === 0 ? (
+                    <div className="p-4 space-y-3">
+                      {searchHistory.length > 0 && (
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                              <Clock className="h-3 w-3" /> Recent
+                            </span>
+                            <button
+                              type="button"
+                              onClick={clearSearchHistory}
+                              className="text-[11px] font-semibold text-[#111315] underline-offset-2 hover:underline"
+                            >
+                              Clear
+                            </button>
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {searchHistory.map((term) => (
+                              <button
+                                key={term}
+                                type="button"
+                                onClick={() => runSearch(term)}
+                                className="border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-[#111315] hover:border-[#111315]"
+                              >
+                                {term}
+                              </button>
+                            ))}
+                          </div>
                         </div>
+                      )}
+                      <div>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                          <TrendingUp className="h-3 w-3" /> Trending
+                        </span>
                         <div className="mt-2 flex flex-wrap gap-1.5">
-                          {searchHistory.map((term) => (
+                          {(trendingQueries.length > 0
+                            ? trendingQueries.map((t) => t.query)
+                            : [...FASHION_TRENDING_SEARCHES]
+                          ).map((term) => (
                             <button
                               key={term}
                               type="button"
                               onClick={() => runSearch(term)}
-                              className="rounded-full border border-[#E6ECF5] bg-[#F5F8FC] px-3 py-1 text-[11px] font-medium text-[#101828] hover:border-[#2563FF] hover:text-[#2563FF]"
+                              className="border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-[#111315] hover:border-[#111315] hover:bg-stone-50"
                             >
                               {term}
                             </button>
                           ))}
                         </div>
                       </div>
-                    )}
-                    <div>
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#667085]">
-                        <TrendingUp className="h-3 w-3 text-[#2563FF]" /> Trending Searches
-                      </span>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {(trendingQueries.length > 0
-                          ? trendingQueries.map((t) => t.query)
-                          : ['Linen', 'GaN Charger', 'Earbuds', 'Carafe', 'Tote']
-                        ).map((term) => (
-                          <button
-                            key={term}
-                            type="button"
-                            onClick={() => runSearch(term)}
-                            className="rounded-full border border-[#DCE7FB] bg-[#EFF6FF] px-3 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE]"
-                          >
-                            {term}
-                          </button>
-                        ))}
-                      </div>
                     </div>
-                  </div>
-                ) : suggestions.length === 0 ? (
-                  <div className="p-5 text-center text-xs text-[#667085]">
-                    No products matching &ldquo;{searchQuery}&rdquo;
-                  </div>
-                ) : (
-                  <div className="divide-y divide-[#F0F4FA]">
-                    {suggestions.map((prod) => (
+                  ) : suggestions.length === 0 ? (
+                    <div className="p-5 text-center text-xs text-stone-500">
+                      No fashion pieces matching &ldquo;{searchQuery}&rdquo;
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-stone-100">
+                      {suggestions.map((prod) => (
+                        <button
+                          key={prod.id}
+                          type="button"
+                          onClick={() => {
+                            recordSearchHistory(prod.name);
+                            setSearchOpen(false);
+                            setSearchQuery('');
+                            onNavigate({ view: 'product', productId: prod.id });
+                          }}
+                          className="flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-stone-50"
+                        >
+                          <ProductArtwork
+                            src={prod.image}
+                            alt={prod.name}
+                            artworkKey={prod.artworkKey as ArtworkKey | undefined}
+                            className="h-12 w-10 shrink-0 bg-stone-100"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-semibold text-[#111315]">
+                              {prod.name}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-stone-500 tabular-nums">
+                              {prod.subcategory} ·{' '}
+                              <span className="font-semibold text-[#111315]">
+                                {formatINR(prod.price)}
+                              </span>
+                            </p>
+                          </div>
+                        </button>
+                      ))}
                       <button
-                        key={prod.id}
                         type="button"
-                        onClick={() => {
-                          recordSearchHistory(prod.name);
-                          setSearchOpen(false);
-                          setSearchQuery('');
-                          onNavigate({ view: 'product', productId: prod.id });
-                        }}
-                        className="flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-[#F5F8FC]"
+                        onClick={handleSearchSubmit}
+                        className="flex w-full items-center justify-center gap-1.5 bg-stone-50 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#111315] hover:bg-stone-100"
                       >
-                        <ProductArtwork
-                          src={prod.image}
-                          alt={prod.name}
-                          artworkKey={prod.artworkKey as ArtworkKey | undefined}
-                          className="h-11 w-14 shrink-0 rounded-lg bg-[#F5F8FC]"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-[#101828]">
-                            {prod.name}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[#667085] tabular-nums">
-                            {prod.subcategory} ·{' '}
-                            <span className="font-semibold text-[#2563FF]">
-                              {formatINR(prod.price)}
-                            </span>
-                          </p>
-                        </div>
+                        View all results <ArrowRight className="h-3.5 w-3.5" />
                       </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={handleSearchSubmit}
-                      className="flex w-full items-center justify-center gap-1.5 bg-[#F5F8FC] py-2.5 text-xs font-semibold text-[#101828] hover:text-[#2563FF]"
-                    >
-                      View all results <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Right Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSearchOpen((v) => !v)}
-              aria-label="Search"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-[#101828] hover:bg-[#F5F8FC] md:hidden"
-            >
-              <Search className="h-5 w-5" />
-            </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
-              onClick={() => {
-                setMegaCategorySlug(null);
-                onNavigate({ view: 'account', tab: 'profile' });
-              }}
+              onClick={() => go({ view: 'account', tab: 'profile' })}
               aria-label="Customer account"
-              className="flex items-center gap-1.5 rounded-full px-3 py-2 text-[#101828] transition-colors hover:bg-[#F5F8FC]"
+              className="flex items-center gap-1.5 rounded-full px-2.5 py-2 text-[#111315] transition-colors hover:bg-stone-100"
             >
               <User className="h-[18px] w-[18px]" />
-              <span className="hidden lg:inline text-xs font-semibold max-w-[82px] truncate">
+              <span className="hidden xl:inline text-xs font-medium max-w-[78px] truncate">
                 {customerName ? customerName.split(' ')[0] : 'Account'}
               </span>
             </button>
 
             <button
               type="button"
-              onClick={() => {
-                setMegaCategorySlug(null);
-                onNavigate({ view: 'account', tab: 'wishlist' });
-              }}
+              onClick={() => go({ view: 'account', tab: 'wishlist' })}
               aria-label={`Wishlist (${wishlistCount})`}
-              className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#101828] transition-colors hover:bg-[#EFF6FF] hover:text-[#2563FF]"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#111315] transition-colors hover:bg-stone-100"
             >
               <Heart className="h-[18px] w-[18px]" />
               {wishlistCount > 0 && (
-                <span className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#2563FF] px-1 text-[10px] font-bold text-white tabular-nums">
+                <span className="absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#111315] px-1 text-[10px] font-bold text-white tabular-nums">
                   {wishlistCount}
                 </span>
               )}
@@ -494,16 +665,18 @@ export function Header({
             <button
               type="button"
               onClick={() => {
-                setMegaCategorySlug(null);
+                setMegaKey(null);
                 onOpenCartDrawer();
               }}
               aria-label={`Shopping bag (${cartCount})`}
-              className={`btn-luxury-sweep relative flex h-10 items-center gap-2 rounded-full bg-[#101828] px-4 text-white transition-all hover:bg-[#2563FF] ${
+              className={`relative flex h-10 items-center gap-2 bg-[#111315] px-4 text-white transition-colors hover:bg-[#2A2E33] ${
                 cartBump ? 'animate-cart-bump' : ''
               }`}
             >
               <ShoppingBag className="h-4 w-4" />
-              <span className="hidden sm:inline text-xs font-semibold">Bag</span>
+              <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-[0.14em]">
+                Bag
+              </span>
               <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-white/15 px-1 text-[10.5px] font-bold text-white tabular-nums">
                 {cartCount}
               </span>
@@ -511,141 +684,213 @@ export function Header({
           </div>
         </div>
 
-        {/* Secondary Horizontal Category Strip (Desktop) — hides smoothly after scrolling */}
-        <div
-          className={`hidden lg:block border-t border-[#EDF2F7] bg-white/95 transition-all duration-300 overflow-hidden ${
-            scrolled ? 'max-h-0 opacity-0 border-t-0 pointer-events-none' : 'max-h-12 opacity-100'
-          }`}
-        >
-          <div className="mx-auto flex h-11 max-w-[1440px] items-center justify-between gap-6 px-6 lg:px-10">
-            <nav aria-label="Primary categories" className="flex items-center gap-6 overflow-x-auto scrollbar-none text-[13px] font-medium text-[#344054]">
-              <button
-                type="button"
-                onMouseEnter={() => {
-                  if (mainCategories[0]) openMega(mainCategories[0].slug);
-                }}
-                onClick={() => {
-                  setMegaCategorySlug(null);
-                  onNavigate({ view: 'shop' });
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5F8FC] px-3 py-1.5 text-xs font-semibold text-[#101828] transition-colors hover:bg-[#EFF6FF] hover:text-[#2563FF] whitespace-nowrap shrink-0"
-              >
-                <Grid className="h-3.5 w-3.5 text-[#2563FF]" />
-                All Categories
-              </button>
-
-              {categories.slice(0, 6).map((cat) => {
-                const isActive =
-                  (route.view === 'shop' && route.category === cat.slug) ||
-                  megaCategorySlug === cat.slug;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onMouseEnter={() => openMega(cat.slug)}
-                    onClick={() => {
-                      setMegaCategorySlug(null);
-                      onNavigate({ view: 'shop', category: cat.slug });
-                    }}
-                    className={`relative inline-flex items-center gap-1 py-2 whitespace-nowrap shrink-0 transition-colors hover:text-[#2563FF] ${
-                      isActive ? 'font-semibold text-[#2563FF]' : ''
-                    }`}
-                  >
-                    <span>{cat.name}</span>
-                    <ChevronDown
-                      className={`h-3 w-3 opacity-60 transition-transform duration-200 ${
-                        megaCategorySlug === cat.slug ? 'rotate-180 text-[#2563FF] opacity-100' : ''
-                      }`}
-                    />
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="flex items-center gap-4 shrink-0 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => onNavigate({ view: 'shop', collection: 'new' })}
-                className="inline-flex items-center gap-1 text-[#101828] transition-colors hover:text-[#2563FF] whitespace-nowrap"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#2563FF]" /> Just Arrived
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate({ view: 'shop', collection: 'price-drop' })}
-                className="inline-flex items-center gap-1 text-[#2563FF] transition-colors hover:text-[#1D4ED8] whitespace-nowrap"
-              >
-                <Flame className="h-3.5 w-3.5" /> Top Deals
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Animated Futuristic Mega Menu */}
-        {activeMegaCategory && (
+        {/* Premium Editorial Mega Menu */}
+        {megaKey && (
           <div
             onMouseEnter={() => {
               if (megaTimer.current) window.clearTimeout(megaTimer.current);
             }}
             onMouseLeave={scheduleCloseMega}
-            className="hidden lg:block border-t border-[#E6ECF5] bg-white/95 backdrop-blur-xl shadow-[0_24px_60px_-20px_rgba(16,24,40,0.2)] animate-dropdown"
+            className="hidden lg:block border-t border-stone-200 bg-[#FAF9F6] shadow-[0_24px_60px_-20px_rgba(11,13,16,0.2)] animate-dropdown"
           >
             <div className="mx-auto grid max-w-[1440px] grid-cols-12 gap-8 px-10 py-8">
-              <div className="col-span-3 flex flex-col justify-between border-r border-[#E6ECF5] pr-6">
-                <div>
-                  <p className="text-[11px] font-semibold tracking-[0.14em] text-[#2563FF] uppercase">
-                    Department
-                  </p>
-                  <h3 className="mt-1.5 font-display text-2xl font-bold text-[#101828]">
-                    {activeMegaCategory.name}
-                  </h3>
-                  <ul className="mt-4 space-y-2.5">
-                    {activeMegaCategory.subcategories.map((sub) => (
-                      <li key={sub}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMegaCategorySlug(null);
-                            onNavigate({
-                              view: 'shop',
-                              category: activeMegaCategory.slug,
-                              subcategory: sub,
-                            });
-                          }}
-                          className="group inline-flex items-center text-sm font-medium text-[#667085] transition-colors hover:text-[#2563FF]"
-                        >
-                          <span className="transition-transform duration-200 group-hover:translate-x-1">
-                            {sub}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMegaCategorySlug(null);
-                    onNavigate({ view: 'shop', category: activeMegaCategory.slug });
-                  }}
-                  className="mt-6 inline-flex items-center gap-1.5 text-xs font-bold text-[#2563FF] hover:text-[#1D4ED8]"
-                >
-                  Explore {activeMegaCategory.name} <ArrowRight className="h-3.5 w-3.5" />
-                </button>
+              {/* Column links */}
+              <div className="col-span-6 grid grid-cols-2 gap-8 border-r border-stone-200/80 pr-8">
+                {(megaKey === 'men' || megaKey === 'women') && (
+                  <>
+                    <div>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-stone-500">
+                        {megaKey === 'men' ? "Men's Clothing" : "Women's Clothing"}
+                      </p>
+                      <ul className="mt-4 space-y-2">
+                        {(megaKey === 'men' ? MEN_CLOTHING_SUBCATEGORIES : WOMEN_CLOTHING_SUBCATEGORIES).map((sub) => (
+                          <li key={sub}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                go({
+                                  view: 'shop',
+                                  gender: megaKey,
+                                  category: 'clothing',
+                                  subcategory: sub,
+                                })
+                              }
+                              className="text-sm text-stone-700 transition-colors hover:text-[#111315] hover:underline underline-offset-4"
+                            >
+                              {sub}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-stone-500">
+                        {megaKey === 'men' ? "Men's Accessories" : "Women's Accessories"}
+                      </p>
+                      <ul className="mt-4 space-y-2">
+                        {(megaKey === 'men' ? MEN_ACCESSORIES_SUBCATEGORIES : WOMEN_ACCESSORIES_SUBCATEGORIES).map((sub) => (
+                          <li key={sub}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                go({
+                                  view: 'shop',
+                                  gender: megaKey,
+                                  category: 'accessories',
+                                  subcategory: sub,
+                                })
+                              }
+                              className="text-sm text-stone-700 transition-colors hover:text-[#111315] hover:underline underline-offset-4"
+                            >
+                              {sub}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        onClick={() => go({ view: 'shop', gender: megaKey })}
+                        className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#111315] hover:underline underline-offset-4"
+                      >
+                        Shop All {megaKey === 'men' ? 'MEN' : 'WOMEN'} <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {megaKey === 'clothing' && (
+                  <>
+                    <div>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-stone-500">
+                        Apparel Categories
+                      </p>
+                      <ul className="mt-4 grid grid-cols-1 gap-2">
+                        {CLOTHING_SUBCATEGORIES.slice(0, 6).map((sub) => (
+                          <li key={sub}>
+                            <button
+                              type="button"
+                              onClick={() => go({ view: 'shop', category: 'clothing', subcategory: sub })}
+                              className="text-sm text-stone-700 transition-colors hover:text-[#111315] hover:underline underline-offset-4"
+                            >
+                              {sub}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-stone-500">
+                        More Silhouettes
+                      </p>
+                      <ul className="mt-4 grid grid-cols-1 gap-2">
+                        {CLOTHING_SUBCATEGORIES.slice(6).map((sub) => (
+                          <li key={sub}>
+                            <button
+                              type="button"
+                              onClick={() => go({ view: 'shop', category: 'clothing', subcategory: sub })}
+                              className="text-sm text-stone-700 transition-colors hover:text-[#111315] hover:underline underline-offset-4"
+                            >
+                              {sub}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        onClick={() => go({ view: 'shop', category: 'clothing' })}
+                        className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#111315] hover:underline underline-offset-4"
+                      >
+                        All Clothing <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {megaKey === 'accessories' && (
+                  <>
+                    <div>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-stone-500">
+                        Leather &amp; Everyday Carry
+                      </p>
+                      <ul className="mt-4 space-y-2">
+                        {ACCESSORIES_SUBCATEGORIES.slice(0, 4).map((sub) => (
+                          <li key={sub}>
+                            <button
+                              type="button"
+                              onClick={() => go({ view: 'shop', category: 'accessories', subcategory: sub })}
+                              className="text-sm text-stone-700 transition-colors hover:text-[#111315] hover:underline underline-offset-4"
+                            >
+                              {sub}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-stone-500">
+                        Eyewear, Time &amp; Accents
+                      </p>
+                      <ul className="mt-4 space-y-2">
+                        {ACCESSORIES_SUBCATEGORIES.slice(4).map((sub) => (
+                          <li key={sub}>
+                            <button
+                              type="button"
+                              onClick={() => go({ view: 'shop', category: 'accessories', subcategory: sub })}
+                              className="text-sm text-stone-700 transition-colors hover:text-[#111315] hover:underline underline-offset-4"
+                            >
+                              {sub}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        onClick={() => go({ view: 'shop', category: 'accessories' })}
+                        className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#111315] hover:underline underline-offset-4"
+                      >
+                        All Accessories <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
 
-              <div className="col-span-9 grid grid-cols-3 gap-6">
+              {/* Right: Editorial highlight + live products */}
+              <div className="col-span-6 grid grid-cols-3 gap-5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    megaKey === 'men' || megaKey === 'women'
+                      ? go({ view: 'shop', gender: megaKey })
+                      : go({ view: 'shop', category: megaKey })
+                  }
+                  className="group relative aspect-[3/4] overflow-hidden bg-[#111315] text-left"
+                >
+                  <img
+                    src={megaEditorialImage}
+                    alt={`${megaKey} editorial`}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover object-top transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white/80">
+                      Editorial Edit
+                    </p>
+                    <p className="mt-1 font-display text-lg font-semibold uppercase tracking-wider">
+                      {megaKey}
+                    </p>
+                  </div>
+                </button>
+
                 {megaProducts.map((prod) => (
                   <button
                     key={prod.id}
                     type="button"
-                    onClick={() => {
-                      setMegaCategorySlug(null);
-                      onNavigate({ view: 'product', productId: prod.id });
-                    }}
-                    className="group text-left"
+                    onClick={() => go({ view: 'product', productId: prod.id })}
+                    className="group flex flex-col text-left"
                   >
-                    <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-[#E6ECF5] bg-[#F5F8FC]">
+                    <div className="aspect-[3/4] w-full overflow-hidden bg-stone-100">
                       <ProductArtwork
                         src={prod.image}
                         alt={prod.name}
@@ -654,11 +899,13 @@ export function Header({
                         imgClassName="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                     </div>
-                    <p className="mt-2.5 text-xs text-[#667085]">{prod.subcategory}</p>
-                    <p className="mt-0.5 truncate text-sm font-semibold text-[#101828] group-hover:text-[#2563FF]">
+                    <p className="mt-2.5 text-[11px] uppercase tracking-wider text-stone-500">
+                      {prod.subcategory}
+                    </p>
+                    <p className="mt-0.5 truncate text-sm font-medium text-[#111315]">
                       {prod.name}
                     </p>
-                    <p className="mt-0.5 font-mono-tabular text-xs font-bold text-[#101828]">
+                    <p className="mt-0.5 font-mono-tabular text-xs font-semibold text-[#111315]">
                       {formatINR(prod.price)}
                     </p>
                   </button>
@@ -667,40 +914,23 @@ export function Header({
             </div>
           </div>
         )}
-
-        {/* Mobile Inline Search */}
-        {searchOpen && (
-          <div className="border-t border-[#E6ECF5] bg-white px-4 py-3 md:hidden animate-dropdown">
-            <form onSubmit={handleSearchSubmit} className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#667085]" />
-              <input
-                type="search"
-                autoFocus
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search fashion, chargers, homeware..."
-                className="h-10 w-full rounded-full border border-[#E6ECF5] bg-[#F5F8FC] pl-10 pr-4 text-sm text-[#101828] focus:border-[#2563FF] focus:outline-none"
-              />
-            </form>
-          </div>
-        )}
       </header>
 
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div
-            className="absolute inset-0 bg-[#0B1221]/60 backdrop-blur-xs"
+            className="absolute inset-0 bg-[#0B0D10]/60 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative flex h-full w-80 max-w-[86vw] flex-col bg-white p-6 shadow-2xl animate-drawer-left">
-            <div className="flex items-center justify-between border-b border-[#E6ECF5] pb-4">
+          <aside className="relative flex h-full w-80 max-w-[86vw] flex-col bg-[#FAF9F6] p-6 shadow-2xl animate-drawer-left">
+            <div className="flex items-center justify-between border-b border-stone-200 pb-4">
               <BrandLogo name={brand.name} logoUrl={brand.logoUrl} compact />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
-                className="rounded-full p-1.5 text-[#667085] hover:bg-[#F5F8FC]"
+                className="rounded-full p-1.5 text-stone-600 hover:bg-stone-200/70"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -708,12 +938,13 @@ export function Header({
 
             <nav className="mt-5 flex-1 overflow-y-auto space-y-1">
               {[
-                { label: 'Home', target: { view: 'home' } as StorefrontRoute },
-                { label: 'All Products', target: { view: 'shop' } as StorefrontRoute },
-                ...categories.map((cat) => ({
-                  label: cat.name,
-                  target: { view: 'shop', category: cat.slug } as StorefrontRoute,
-                })),
+                { label: 'HOME', target: { view: 'home' } as StorefrontRoute },
+                { label: 'MEN', target: { view: 'shop', gender: 'men' } as StorefrontRoute },
+                { label: 'WOMEN', target: { view: 'shop', gender: 'women' } as StorefrontRoute },
+                { label: 'CLOTHING', target: { view: 'shop', category: 'clothing' } as StorefrontRoute },
+                { label: 'ACCESSORIES', target: { view: 'shop', category: 'accessories' } as StorefrontRoute },
+                { label: 'NEW ARRIVALS', target: { view: 'shop', collection: 'new' } as StorefrontRoute },
+                { label: 'SALE', target: { view: 'shop', collection: 'price-drop' } as StorefrontRoute },
                 { label: 'Track Order', target: { view: 'track-order' } as StorefrontRoute },
                 { label: 'Customer Support', target: { view: 'support' } as StorefrontRoute },
                 { label: 'Return & Refund Policy', target: { view: 'return-policy' } as StorefrontRoute },
@@ -721,36 +952,25 @@ export function Header({
                 <button
                   key={item.label}
                   type="button"
-                  onClick={() => {
-                    onNavigate(item.target);
-                    setMobileMenuOpen(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-left text-sm font-medium text-[#101828] hover:bg-[#F5F8FC] hover:text-[#2563FF]"
+                  onClick={() => go(item.target)}
+                  className="flex w-full items-center justify-between px-3 py-3 text-left text-xs font-semibold uppercase tracking-[0.14em] text-[#111315] hover:bg-stone-200/60"
                 >
-                  <span>{item.label}</span>
-                  <ArrowRight className="h-3.5 w-3.5 text-[#98A2B3]" />
+                  <span className={item.label === 'SALE' ? 'text-rose-700' : ''}>{item.label}</span>
+                  <ArrowRight className="h-3.5 w-3.5 text-stone-400" />
                 </button>
               ))}
             </nav>
 
-            <div className="border-t border-[#E6ECF5] pt-4 space-y-2.5">
+            <div className="border-t border-stone-200 pt-4 space-y-2.5">
+              {stylePreference && (
+                <p className="text-center text-[11px] uppercase tracking-[0.16em] text-stone-500">
+                  Style Edit: <strong className="text-[#111315]">{stylePreference === 'men' ? 'MEN' : 'WOMEN'}</strong>
+                </p>
+              )}
               <button
                 type="button"
-                onClick={() => {
-                  onNavigate({ view: 'shop', collection: 'price-drop' });
-                  setMobileMenuOpen(false);
-                }}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-2.5 text-xs font-bold text-[#1D4ED8]"
-              >
-                View Deals &amp; Offers
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onNavigate({ view: 'account', tab: 'profile' });
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full rounded-xl bg-[#101828] px-3 py-3 text-center text-xs font-bold text-white hover:bg-[#2563FF] transition-colors"
+                onClick={() => go({ view: 'account', tab: 'profile' })}
+                className="w-full bg-[#111315] px-3 py-3 text-center text-xs font-semibold uppercase tracking-[0.14em] text-white hover:bg-[#2A2E33] transition-colors"
               >
                 My Account &amp; Orders
               </button>

@@ -266,6 +266,7 @@ export interface ProductDTO {
   newArrival: boolean;
   priceDrop: boolean;
   clearance: boolean;
+  gender?: 'men' | 'women' | 'unisex';
   status: 'Published' | 'Draft' | 'Archived';
   shortDescription?: string;
   keyFeatures?: string[];
@@ -467,6 +468,7 @@ export interface UserDTO {
   referralCode: string;
   referredByCode?: string | null;
   marketingOptIn: boolean;
+  stylePreference?: 'men' | 'women' | null;
   status: 'Active' | 'Suspended';
   createdAt: string;
 }
@@ -764,9 +766,13 @@ export const api = {
     authFetch('/api/me').then((r) =>
       parseJson<{ user: UserDTO; addresses: AddressDTO[]; integrations: IntegrationFlags }>(r)
     ),
-  updateMe: (patch: { name?: string; phone?: string; marketingOptIn?: boolean }) =>
+  updateMe: (patch: { name?: string; phone?: string; marketingOptIn?: boolean; stylePreference?: 'men' | 'women' | null }) =>
     authFetch('/api/me', { method: 'PATCH', body: JSON.stringify(patch) }).then((r) =>
       parseJson<{ user: UserDTO }>(r)
+    ),
+  updateStylePreference: (stylePreference: 'men' | 'women') =>
+    authFetch('/api/account/style-preference', { method: 'PATCH', body: JSON.stringify({ stylePreference }) }).then((r) =>
+      parseJson<{ ok: boolean; stylePreference: 'men' | 'women' }>(r)
     ),
   deleteAccountRequest: (reason: string) =>
     authFetch('/api/me/delete-request', { method: 'POST', body: JSON.stringify({ reason }) }).then((r) =>
@@ -1442,7 +1448,13 @@ export const api = {
       if (v !== undefined && v !== '') qs.set(k, String(v));
     });
     return authFetch(`/api/admin/catalog/products?${qs.toString()}`).then((r) =>
-      parseJson<{ products: AdminCatalogProductDTO[]; total: number; page: number; limit: number }>(r)
+      parseJson<{
+        products: AdminCatalogProductDTO[];
+        total: number;
+        page: number;
+        limit: number;
+        genderCounts?: { all: number; men: number; women: number; unisex: number };
+      }>(r)
     );
   },
 
@@ -1469,8 +1481,9 @@ export const api = {
 
   adminCatalogBulkAction: (payload: {
     productIds: string[];
-    action: 'publish' | 'unpublish' | 'archive' | 'delete' | 'set_category' | 'set_discount' | 'set_stock';
+    action: 'publish' | 'unpublish' | 'archive' | 'delete' | 'set_category' | 'set_gender' | 'set_discount' | 'set_stock';
     categoryId?: string;
+    gender?: 'men' | 'women' | 'unisex';
     discountPercent?: number;
     stock?: number;
     reason?: string;
