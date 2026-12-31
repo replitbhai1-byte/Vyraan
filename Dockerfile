@@ -7,9 +7,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-COPY package.json bun.lock* ./
-# Include devDependencies so tsx and vite are available for production build & start
-RUN npm install --include=dev
+COPY package.json package-lock.json ./
+# Reproducible install including devDependencies so tsx and vite are available for build & start
+RUN npm ci --include=dev
 
 COPY . .
 
