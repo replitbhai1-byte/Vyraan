@@ -34,11 +34,12 @@ It should return JSON `{ "ok": true, "integrations": { ... } }`.
 
 ## 2. Configure GitHub-Connected Cloudflare Workers Builds
 In **Cloudflare Dashboard → Workers & Pages → Create / Settings → Builds**:
-- **GitHub Repository:** `replitbhai-byte/Vyraan`
+- **GitHub Repository:** `replitbhai1-byte/Vyraan`
 - **Production Branch:** `main`
 - **Root Directory:** `/`
 - **Build Command:** `bun run build`
 - **Deploy Command:** `npx wrangler deploy`
+- **Synced Lockfile:** `bun.lock` and `package-lock.json` pinned to `vite 7.2.7`, `esbuild ^0.25.4`, `@vitejs/plugin-react ^5.2.0`
 
 ### Required Cloudflare Worker Variable / Binding
 - **Binding (auto-configured in `wrangler.jsonc`):** `ASSETS` → `./dist` (SPA fallback)
