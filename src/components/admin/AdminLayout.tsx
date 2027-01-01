@@ -536,6 +536,7 @@ export function AdminLayout(props: AdminLayoutProps) {
               website={props.website}
               onUpdateWebsite={props.onUpdateWebsite}
               onNavigateSection={props.onSectionChange}
+              onNotify={props.onNotify}
             />
           )}
           {props.section === 'ask-ai' && (
