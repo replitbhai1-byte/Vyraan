@@ -231,6 +231,17 @@ export function HomeView({
     carouselRef.current?.scrollBy({ left: dir * 320, behavior: 'smooth' });
   };
 
+  const DEFAULT_ORDER = ['categories', 'catalogTabs', 'offers', 'whyVyraan', 'newsletter'];
+  const activeOrder =
+    homepage.sectionOrder && homepage.sectionOrder.length > 0
+      ? homepage.sectionOrder
+      : DEFAULT_ORDER;
+  const ORDER_CLASSES = ['order-1', 'order-2', 'order-3', 'order-4', 'order-5'] as const;
+  const orderClass = (id: string) => {
+    const idx = activeOrder.indexOf(id);
+    return ORDER_CLASSES[idx >= 0 && idx < 5 ? idx : 4];
+  };
+
   return (
     <div className="bg-[#FAF9F6]">
       {/* 1. LUXURY EDITORIAL CAMPAIGN HERO */}
@@ -495,9 +506,11 @@ export function HomeView({
         </section>
       )}
 
+      {/* Reorderable Storefront Sections controlled by Admin Homepage Editor */}
+      <div className="flex flex-col">
       {/* 4. Clothing & Accessories Editorial Showcase */}
       {homepage.showCategories && (
-        <section className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-10 lg:py-16">
+        <section className={`${orderClass('categories')} w-full mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-10 lg:py-16`}>
           <RevealBlock>
             <div className="flex items-end justify-between gap-4">
               <div>
@@ -601,7 +614,7 @@ export function HomeView({
 
       {/* 5. Tabbed Curated Collection with MEN / WOMEN Filter */}
       {(homepage.showBestSellers || homepage.showTrending || homepage.showNewArrivals) && (
-        <section className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10">
+        <section className={`${orderClass('catalogTabs')} w-full mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10`}>
           <RevealBlock>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
@@ -708,6 +721,7 @@ export function HomeView({
         </section>
       )}
 
+      <div className={`${orderClass('offers')} w-full`}>
       {/* 6. Limited-Time Deals Obsidian Showcase */}
       {homepage.showOffers && publishedProducts.length > 0 && (
         <FlashSaleSection
@@ -819,10 +833,11 @@ export function HomeView({
           </RevealBlock>
         </section>
       )}
+      </div>
 
       {/* 9. Brand Standards Band */}
       {homepage.showWhyVyraan && (
-        <section className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
+        <section className={`${orderClass('whyVyraan')} w-full mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10`}>
           <RevealBlock>
             <div className="relative grid grid-cols-1 items-center gap-10 overflow-hidden bg-[#0B0D10] p-8 sm:p-12 lg:grid-cols-12">
               <div className="relative z-10 lg:col-span-7">
@@ -919,7 +934,7 @@ export function HomeView({
 
       {/* 10. Recently Viewed */}
       {recentlyViewed.length > 0 && (
-        <section className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10">
+        <section className="order-6 w-full mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10">
           <RevealBlock>
             <h2 className="font-display text-2xl font-semibold text-[#111315]">Recently Viewed</h2>
             <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -953,7 +968,7 @@ export function HomeView({
 
       {/* 11. Newsletter */}
       {homepage.showNewsletter && (
-        <section className="mx-auto max-w-[1440px] px-4 py-14 sm:px-6 lg:px-10">
+        <section className={`${orderClass('newsletter')} w-full mx-auto max-w-[1440px] px-4 py-14 sm:px-6 lg:px-10`}>
           <RevealBlock>
             <div className="mx-auto max-w-3xl border border-stone-200 bg-white p-8 sm:p-12 text-center">
               <p className="text-[11px] font-semibold tracking-[0.22em] text-stone-500 uppercase">
@@ -995,6 +1010,7 @@ export function HomeView({
           </RevealBlock>
         </section>
       )}
+      </div>
     </div>
   );
 }

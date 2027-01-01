@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatINR, INDIAN_STATES } from '../../data/seed';
+import { formatFirebaseAuthError } from '../../lib/firebase';
+import { GoogleSignInButton } from '../ui/GoogleSignInButton';
 import {
   api,
   type DirectUpiOrderDetailDTO,
@@ -86,6 +88,7 @@ export function CheckoutView({
   );
   const [policyAcknowledged, setPolicyAcknowledged] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const idempotencyRef = useRef<{ sig: string; key: string }>({ sig: '', key: '' });
 
@@ -206,27 +209,24 @@ export function CheckoutView({
               Your guest bag items merge automatically once you sign in with Google.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setErrorMsg(null);
-              void onGoogleLogin().catch((err) => {
-                const msg =
-                  err &&
-                  typeof err === 'object' &&
-                  'code' in err &&
-                  String((err as { code?: unknown }).code) === 'auth/unauthorized-domain'
-                    ? `Domain "${window.location.hostname}" is not authorized for Google Sign-In yet. Please add it in Firebase Console → Authentication → Settings → Authorized domains.`
-                    : err instanceof Error
-                      ? err.message
-                      : 'Sign-in failed. Please try again.';
-                setErrorMsg(msg);
-              });
-            }}
-            className="shrink-0 rounded-full bg-[#2563FF] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#1D4ED8] transition-colors"
-          >
-            Continue with Google
-          </button>
+          <div className="w-full sm:w-auto sm:min-w-[240px] shrink-0">
+            <GoogleSignInButton
+              label="Continue with Google"
+              loadingLabel="Signing in..."
+              loading={googleLoading}
+              onClick={async () => {
+                setErrorMsg(null);
+                setGoogleLoading(true);
+                try {
+                  await onGoogleLogin();
+                } catch (err) {
+                  setErrorMsg(formatFirebaseAuthError(err).message);
+                } finally {
+                  setGoogleLoading(false);
+                }
+              }}
+            />
+          </div>
         </div>
       )}
 

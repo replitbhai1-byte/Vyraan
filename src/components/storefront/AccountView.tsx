@@ -7,7 +7,6 @@ import {
   Heart,
   LifeBuoy,
   LogOut,
-  Mail,
   MapPin,
   Package,
   Plus,
@@ -15,7 +14,6 @@ import {
   QrCode,
   RotateCcw,
   Settings,
-  ShieldCheck,
   ShoppingBag,
   Star,
   Trash2,
@@ -27,12 +25,9 @@ import { AnimatePresence, motion } from 'motion/react';
 import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import { FormEvent, useEffect, useState } from 'react';
 import { formatINR, INDIAN_STATES } from '../../data/seed';
-import {
-  formatFirebaseAuthError,
-  registerWithEmail,
-  sendPasswordReset,
-  signInWithEmail,
-} from '../../lib/firebase';
+import { formatFirebaseAuthError } from '../../lib/firebase';
+import { BrandEmblem } from '../ui/BrandLogo';
+import { GoogleSignInButton } from '../ui/GoogleSignInButton';
 import {
   api,
   type IntegrationFlags,
@@ -55,8 +50,6 @@ import {
   StylePreference,
 } from '../../types';
 import { ProductCard } from './ProductCard';
-import { BrandLogo } from '../ui/BrandLogo';
-import type { BrandSettings } from '../../types';
 
 type AccountTab =
   | 'profile'
@@ -72,7 +65,6 @@ type AccountTab =
 const TIMELINE_STEPS: OrderStatus[] = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
 
 export function AccountView({
-  brand,
   customer,
   authUser,
   orders,
@@ -82,7 +74,7 @@ export function AccountView({
   wishlist,
   wishlists,
   notifications,
-  integrations,
+  integrations: _integrations,
   stylePreference,
   initialTab,
   onGoogleLogin,
@@ -99,7 +91,6 @@ export function AccountView({
   onNotify,
   onRefreshUser,
 }: {
-  brand: BrandSettings;
   customer: Customer | null;
   authUser: UserDTO | null;
   orders: Order[];
@@ -128,10 +119,6 @@ export function AccountView({
 }) {
   const [tab, setTab] = useState<AccountTab>(initialTab ?? 'profile');
   const [signingIn, setSigningIn] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'signup' | 'reset'>('login');
-  const [authName, setAuthName] = useState('');
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [blockedHost, setBlockedHost] = useState<string | null>(null);
   const [copiedHost, setCopiedHost] = useState(false);
@@ -207,233 +194,105 @@ export function AccountView({
   }, [customer, tab]);
 
   if (!customer || !authUser) {
-    const handleEmailAuth = async (e: FormEvent) => {
-      e.preventDefault();
-      setAuthError(null);
-      setBlockedHost(null);
-      setSigningIn(true);
-      try {
-        if (authMode === 'reset') {
-          if (!authEmail.trim()) {
-            setAuthError('Enter your email address to receive a password reset link.');
-            return;
-          }
-          await sendPasswordReset(authEmail);
-          onNotify('Password reset link sent. Check your inbox (and spam folder).', 'success');
-          setAuthMode('login');
-          return;
-        }
-        if (authMode === 'signup') {
-          if (authPassword.length < 6) {
-            setAuthError('Password must be at least 6 characters.');
-            return;
-          }
-          await registerWithEmail(authName, authEmail, authPassword);
-        } else {
-          await signInWithEmail(authEmail, authPassword);
-        }
-        await api.createServerSession().catch(() => {});
-        await onRefreshUser();
-        onNotify(authMode === 'signup' ? 'Account created and signed in!' : 'Welcome back!');
-      } catch (err) {
-        const formatted = formatFirebaseAuthError(err);
-        setAuthError(formatted.message);
-        if (formatted.isUnauthorizedDomain && formatted.hostname) {
-          setBlockedHost(formatted.hostname);
-        }
-      } finally {
-        setSigningIn(false);
-      }
-    };
-
     return (
-      <div className="mx-auto max-w-lg px-4 py-12 sm:py-16 animate-vyraan-in">
-        <div className="rounded-3xl border border-[#E6ECF5] bg-white p-7 sm:p-10 shadow-sm">
+      <div className="mx-auto max-w-md px-4 py-14 sm:py-20">
+        <motion.div
+          initial={{ opacity: 0, y: 18, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.45, ease: LUXURY_EASE }}
+          className="rounded-3xl border border-[#E6ECF5] bg-white p-8 sm:p-10 shadow-[0_24px_60px_-32px_rgba(16,24,40,0.22)]"
+        >
           <div className="text-center">
-            <div className="flex justify-center">
-              <BrandLogo name={brand.name} logoUrl={brand.logoUrl} />
-            </div>
-            <h1 className="mt-4 font-display text-3xl font-bold text-[#101828]">Customer Portal</h1>
-            <p className="mt-1.5 text-sm text-[#667085]">
-              Sign in to access your orders, invoices, wishlists, and support tickets.
+            <motion.div
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.4, delay: 0.08, ease: LUXURY_EASE }}
+              className="mx-auto flex h-16 w-20 items-center justify-center rounded-2xl bg-[#0B1221] px-3 shadow-lg shadow-[#0B1221]/20 ring-1 ring-[#D4AF37]/30"
+            >
+              <BrandEmblem alt="VYRAAN emblem" className="h-11 w-auto" />
+            </motion.div>
+            <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.26em] text-[#667085]">
+              VYRAAN Member Access
+            </p>
+            <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-[#101828]">
+              Sign in with Google
+            </h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#667085]">
+              One secure tap to access your orders, invoices, saved wishlists, style preference, and faster checkout.
             </p>
           </div>
 
-          {authError && (
-            <div className="mt-5 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-left text-xs text-rose-900 space-y-2">
-              <p className="leading-relaxed font-medium">{authError}</p>
-              {blockedHost && (
-                <div className="rounded-xl border border-rose-200 bg-white p-2.5 text-[11px] text-slate-700 space-y-1.5">
-                  <p className="font-semibold text-slate-900">
-                    Add hostname to Firebase Authorized Domains (no https://):
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <code className="flex-1 truncate rounded bg-slate-100 px-2 py-1 font-mono text-[10px] text-slate-900">
-                      {blockedHost}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(blockedHost).catch(() => {});
-                        setCopiedHost(true);
-                        setTimeout(() => setCopiedHost(false), 1800);
-                      }}
-                      className="inline-flex items-center gap-1 rounded bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700"
-                    >
-                      {copiedHost ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                      {copiedHost ? 'Copied' : 'Copy'}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          <button
-            type="button"
-            disabled={signingIn}
-            onClick={async () => {
-              setSigningIn(true);
-              setAuthError(null);
-              setBlockedHost(null);
-              try {
-                await onGoogleLogin();
-              } catch (err) {
-                const formatted = formatFirebaseAuthError(err);
-                setAuthError(formatted.message);
-                if (formatted.isUnauthorizedDomain && formatted.hostname) {
-                  setBlockedHost(formatted.hostname);
-                }
-                onNotify(formatted.message, 'error');
-              } finally {
-                setSigningIn(false);
-              }
-            }}
-            className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2563FF] text-sm font-bold text-white shadow-lg shadow-[#2563FF]/25 hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors"
-          >
-            {signingIn ? 'Signing in...' : 'Continue with Google'}
-          </button>
-
-          <div className="my-5 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-[#98A2B3]">
-            <span className="h-px flex-1 bg-[#E6ECF5]" />
-            <span>or use email</span>
-            <span className="h-px flex-1 bg-[#E6ECF5]" />
-          </div>
-
-          <div className="mb-4 grid grid-cols-2 rounded-full bg-[#F2F4F7] p-1 text-xs font-bold">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('login');
-                setAuthError(null);
-              }}
-              className={`rounded-full py-2 transition ${
-                authMode === 'login' ? 'bg-white text-[#101828] shadow-sm' : 'text-[#667085]'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('signup');
-                setAuthError(null);
-              }}
-              className={`rounded-full py-2 transition ${
-                authMode === 'signup' ? 'bg-white text-[#101828] shadow-sm' : 'text-[#667085]'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
-
-          <form onSubmit={handleEmailAuth} className="space-y-3 text-left">
-            {authMode === 'signup' && (
-              <div>
-                <label className="text-[11px] font-semibold text-[#344054]">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={authName}
-                  onChange={(e) => setAuthName(e.target.value)}
-                  placeholder="Your full name"
-                  className="mt-1 h-11 w-full rounded-xl border border-[#D0D5DD] px-3.5 text-sm outline-none focus:border-[#2563FF]"
-                />
-              </div>
-            )}
-            <div>
-              <label className="text-[11px] font-semibold text-[#344054]">Email Address</label>
-              <input
-                type="email"
-                required
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="mt-1 h-11 w-full rounded-xl border border-[#D0D5DD] px-3.5 text-sm outline-none focus:border-[#2563FF]"
-              />
-            </div>
-            {authMode !== 'reset' && (
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-semibold text-[#344054]">Password</label>
-                  {authMode === 'login' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode('reset');
-                        setAuthError(null);
-                      }}
-                      className="text-[11px] font-semibold text-[#2563FF] hover:underline"
-                    >
-                      Forgot password?
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  placeholder="At least 6 characters"
-                  className="mt-1 h-11 w-full rounded-xl border border-[#D0D5DD] px-3.5 text-sm outline-none focus:border-[#2563FF]"
-                />
-              </div>
-            )}
-            <button
-              type="submit"
-              disabled={signingIn}
-              className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#101828] bg-[#101828] text-sm font-bold text-white hover:bg-[#1D2939] disabled:opacity-60 transition"
-            >
-              <Mail className="h-4 w-4" />
-              {signingIn
-                ? 'Please wait...'
-                : authMode === 'signup'
-                  ? 'Create Customer Account'
-                  : authMode === 'reset'
-                    ? 'Send Password Reset Link'
-                    : 'Sign In with Email'}
-            </button>
-            {authMode === 'reset' && (
-              <button
-                type="button"
-                onClick={() => setAuthMode('login')}
-                className="w-full text-center text-xs font-semibold text-[#667085] hover:text-[#101828]"
+          <AnimatePresence>
+            {authError && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.22, ease: LUXURY_EASE }}
+                className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-left text-xs text-rose-900 space-y-2 animate-shake"
               >
-                Back to Sign In
-              </button>
+                <p className="leading-relaxed font-medium">{authError}</p>
+                {blockedHost && (
+                  <div className="rounded-xl border border-rose-200 bg-white p-2.5 text-[11px] text-slate-700 space-y-1.5">
+                    <p className="font-semibold text-slate-900">
+                      Add hostname to Firebase Authorized Domains (no https://):
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 truncate rounded bg-slate-100 px-2 py-1 font-mono text-[10px] text-slate-900">
+                        {blockedHost}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(blockedHost).catch(() => {});
+                          setCopiedHost(true);
+                          setTimeout(() => setCopiedHost(false), 1800);
+                        }}
+                        className="inline-flex items-center gap-1 rounded bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700"
+                      >
+                        {copiedHost ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                        {copiedHost ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </motion.div>
             )}
-          </form>
+          </AnimatePresence>
 
-          <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-left text-[11px] leading-relaxed text-amber-950">
-            <p className="font-bold">Sign-In Status</p>
-            <p className="mt-0.5">
-              Mobile SMS OTP ({integrations.smsOtpConfigured ? 'Configured' : 'Not configured'}) and
-              Email OTP ({integrations.emailOtpConfigured ? 'Configured' : 'Not configured'}) are
-              optional. Use Google or Email & Password for verified access.
-            </p>
+          <div className="mt-7">
+            <GoogleSignInButton
+              label="Continue with Google"
+              loadingLabel="Signing in with Google..."
+              loading={signingIn}
+              onClick={async () => {
+                setSigningIn(true);
+                setAuthError(null);
+                setBlockedHost(null);
+                try {
+                  await onGoogleLogin();
+                } catch (err) {
+                  const formatted = formatFirebaseAuthError(err);
+                  setAuthError(formatted.message);
+                  if (formatted.isUnauthorizedDomain && formatted.hostname) {
+                    setBlockedHost(formatted.hostname);
+                  }
+                  onNotify(formatted.message, 'error');
+                } finally {
+                  setSigningIn(false);
+                }
+              }}
+            />
           </div>
-        </div>
+
+          <div className="mt-7 flex items-center justify-center gap-2 border-t border-[#F0F4FA] pt-5 text-[11px] text-[#667085]">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+            <span>Verified Google OAuth · No passwords to remember</span>
+          </div>
+          <p className="mt-2 text-center text-[11px] leading-relaxed text-[#98A2B3]">
+            Existing customer orders, wishlists, and profile preferences restore automatically when you sign in with your Google email.
+          </p>
+        </motion.div>
       </div>
     );
   }
@@ -510,7 +369,6 @@ export function AccountView({
   return (
     <div className="mx-auto max-w-[1320px] px-4 py-10 sm:px-6 lg:px-10 animate-vyraan-in">
       {/* Header strip — strictly ZERO Admin links in Customer Portal */}
-      <BrandLogo name={brand.name} logoUrl={brand.logoUrl} compact />
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E6ECF5] pb-6">
         <div className="flex items-center gap-4">
           {authUser.avatarUrl ? (

@@ -36,6 +36,7 @@ import {
   clearSessionCookie,
   createSignedSessionToken,
   guardAdminPageRoute,
+  isGoogleSignIn,
   isSuperAdminUser,
   optionalAuth,
   parseCookies,
@@ -65,6 +66,12 @@ import {
   isValidUpiId,
 } from './src/routes/directUpi.ts';
 import { aiShopperRouter } from './src/routes/aiShopper.ts';
+import {
+  ensureVyraanAiTables,
+  recordServerErrorForAi,
+  vyraanAdminAiRouter,
+  vyraanCustomerAiRouter,
+} from './src/routes/vyraanAi.ts';
 import { attachSseClient, emitSyncEvent, getCurrentSyncState, type SyncScope } from './src/lib/syncBus.ts';
 import { createBrandLogoHandler, embeddedLogoUrl } from './src/lib/brandLogoDelivery.ts';
 
@@ -135,6 +142,9 @@ if (allowedOrigins.length > 0) {
 function sendError(res: Response, status: number, message: string, err?: unknown) {
   if (err) {
     console.error(`[API ${status}] ${message}:`, err);
+    if (status >= 500) {
+      recordServerErrorForAi(message, status, err);
+    }
   }
   res.status(status).json({ error: message });
 }
@@ -1123,6 +1133,13 @@ app.post('/api/auth/session', async (req, res) => {
   try {
     // Verify Google RS256 ID token locally against Google public certs (avoids disabled identitytoolkit API 403)
     const decoded = await adminAuth.verifyIdToken(idToken, false);
+    if (!isGoogleSignIn(decoded)) {
+      clearSessionCookie(res, req);
+      res.status(403).json({
+        error: 'Only Google Sign-In is supported. Please click Continue with Google.',
+      });
+      return;
+    }
     const dbUser = await syncFirebaseUser(decoded);
     if (dbUser.status === 'Suspended') {
       res.status(403).json({ error: 'Your account has been suspended. Contact support.' });
@@ -4582,6 +4599,8 @@ app.get('/api/admin/export/orders.csv', requireAdmin, async (_req, res) => {
 app.use('/api/payments/upi', directUpiPublicRouter);
 app.use('/api/admin/upi', directUpiAdminRouter);
 app.use('/api/ai', aiShopperRouter);
+app.use('/api/ai', vyraanCustomerAiRouter);
+app.use('/api/admin/ai', vyraanAdminAiRouter);
 app.use(mediaRouter);
 app.use(publicProductStatsRouter);
 app.use('/api/admin/media', adminMediaRouter);
@@ -4596,6 +4615,7 @@ app.all('/api/*', (_req, res) => {
 // Global error handler
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   console.error('Unhandled server error:', err);
+  recordServerErrorForAi('Unhandled server error', 500, err);
   res.status(500).json({ error: 'Unexpected server error.' });
 });
 
@@ -4606,6 +4626,9 @@ async function startServer() {
   });
   ensureDirectUpiTables().catch((err) => {
     console.warn('Could not initialize Direct UPI tables on boot:', err instanceof Error ? err.message : err);
+  });
+  ensureVyraanAiTables().catch((err) => {
+    console.warn('Could not initialize VYRAAN Ask AI tables on boot:', err instanceof Error ? err.message : err);
   });
 
   if (!isProd) {

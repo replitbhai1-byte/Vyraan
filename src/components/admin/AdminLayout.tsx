@@ -24,6 +24,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingCart,
+  Sparkles,
   Sun,
   Truck,
   Users,
@@ -31,9 +32,8 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ComponentType, useEffect, useMemo, useRef, useState } from 'react';
+import { BrandEmblem } from '../ui/BrandLogo';
 import { LUXURY_EASE } from '../ui/LuxuryMotion';
-import { BrandLogo } from '../ui/BrandLogo';
-import { resolveBrandLogoUrl } from '../../lib/brandAssets';
 import { formatINR } from '../../data/seed';
 import type { IntegrationFlags } from '../../services/api';
 import {
@@ -72,6 +72,7 @@ import {
 import { AdminSuppliers } from './AdminSuppliers';
 import { AdminUpiSettings } from './AdminUpiSettings';
 import { AdminUpiTransactions } from './AdminUpiTransactions';
+import { AdminAskAiView } from './AdminAskAiView';
 
 interface AdminLayoutProps {
   section: AdminSection;
@@ -124,6 +125,7 @@ interface AdminLayoutProps {
 
 const SIDEBAR_ITEMS: { id: AdminSection; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
+  { id: 'ask-ai', label: 'VYRAAN Ask AI', icon: Sparkles },
   { id: 'products', label: 'Products', icon: Package },
   { id: 'categories', label: 'Categories & Brands', icon: FolderTree },
   { id: 'orders', label: 'Orders', icon: ShoppingCart },
@@ -226,10 +228,13 @@ export function AdminLayout(props: AdminLayoutProps) {
           <button
             type="button"
             onClick={props.onBackToStore}
-            className="text-left focus:outline-none truncate"
+            className="group inline-flex items-center gap-2 text-left focus:outline-none truncate"
           >
-            <BrandLogo name={props.brand.name} logoUrl={props.brand.logoUrl} inverted compact />
-            <span className="ml-2 text-[10px] font-semibold tracking-[0.14em] text-[#00C8FF] uppercase">
+            <BrandEmblem alt={`${props.brand.name} emblem`} className="h-8 w-auto" />
+            <span className="font-display text-lg font-bold tracking-[0.18em] text-[#F5D78E]">
+              {props.brand.name}
+            </span>
+            <span className="text-[9px] font-bold tracking-[0.16em] text-slate-400 uppercase">
               Admin
             </span>
           </button>
@@ -238,11 +243,9 @@ export function AdminLayout(props: AdminLayoutProps) {
             type="button"
             onClick={props.onBackToStore}
             title={props.brand.name}
-            className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-[#171510] font-display text-lg font-bold text-white"
+            className="group flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 ring-1 ring-[#D4AF37]/30 transition hover:bg-white/10"
           >
-            {resolveBrandLogoUrl(props.brand.logoUrl, props.brand.name)
-              ? <img src={resolveBrandLogoUrl(props.brand.logoUrl, props.brand.name)} alt={props.brand.name} className="h-full w-full object-contain" />
-              : props.brand.name.slice(0, 1)}
+            <BrandEmblem alt={`${props.brand.name} emblem`} className="h-7 w-auto" />
           </button>
         )}
         <button
@@ -398,15 +401,26 @@ export function AdminLayout(props: AdminLayoutProps) {
               )}
             </button>
             <p className="truncate text-xs text-[#667085] dark:text-slate-400">
-              {resolveBrandLogoUrl(props.brand.logoUrl, props.brand.name) && (
-                <img src={resolveBrandLogoUrl(props.brand.logoUrl, props.brand.name)} alt="" className="mr-2 inline-block h-6 w-6 rounded-md object-contain align-middle" />
-              )}
               Admin Console <span className="mx-1.5 opacity-50">/</span>
               <span className="font-semibold text-[#101828] dark:text-slate-100">{activeLabel}</span>
             </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0" ref={notifRef}>
+            {/* Persistent Ask AI Quick Entry */}
+            <button
+              type="button"
+              onClick={() => props.onSectionChange('ask-ai')}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                props.section === 'ask-ai'
+                  ? 'bg-[#0B1221] text-[#F5D78E] ring-1 ring-[#D4AF37]/45'
+                  : 'border border-[#E6ECF5] dark:border-slate-700 bg-[#F5F8FC] dark:bg-slate-800 text-[#101828] dark:text-slate-100 hover:border-[#D4AF37]'
+              }`}
+            >
+              <Sparkles className={`h-3.5 w-3.5 ${props.section === 'ask-ai' ? 'text-[#F5D78E]' : 'text-[#B58C1E] dark:text-[#F5D78E]'}`} />
+              <span className="hidden sm:inline">Ask AI</span>
+            </button>
+
             {/* Theme Toggle */}
             <button
               type="button"
@@ -520,6 +534,12 @@ export function AdminLayout(props: AdminLayoutProps) {
               customers={props.customers}
               categories={props.categories}
               onNavigateSection={props.onSectionChange}
+            />
+          )}
+          {props.section === 'ask-ai' && (
+            <AdminAskAiView
+              onRefreshCatalog={props.onRefreshCatalog}
+              onNotify={props.onNotify}
             />
           )}
           {props.section === 'products' && (
@@ -706,9 +726,9 @@ export function AdminLayout(props: AdminLayoutProps) {
         <div className="grid grid-cols-5">
           {[
             { id: 'overview' as AdminSection, label: 'Home', icon: LayoutDashboard },
+            { id: 'ask-ai' as AdminSection, label: 'Ask AI', icon: Sparkles },
             { id: 'products' as AdminSection, label: 'Products', icon: Package },
             { id: 'orders' as AdminSection, label: 'Orders', icon: ShoppingCart },
-            { id: 'website-settings' as AdminSection, label: 'A–Z', icon: Settings },
           ].map((item) => {
             const Icon = item.icon;
             const active = props.section === item.id;

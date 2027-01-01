@@ -1,10 +1,11 @@
-import { ArrowLeft, Check, Copy, Loader2, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { formatFirebaseAuthError, logOut, signInWithGoogle } from '../../lib/firebase';
 import { api, type UserDTO } from '../../services/api';
 import { BrandSettings } from '../../types';
 import { BrandLogo } from '../ui/BrandLogo';
+import { GoogleSignInButton } from '../ui/GoogleSignInButton';
 import { LUXURY_EASE } from '../ui/LuxuryMotion';
 
 export function AdminLoginGate({
@@ -32,7 +33,10 @@ export function AdminLoginGate({
     setErrorMsg(null);
     setBlockedHost(null);
     try {
-      await signInWithGoogle();
+      const result = await signInWithGoogle();
+      if (result.redirected) {
+        return;
+      }
       const sess = await api.createServerSession();
       if (sess.redirectTo !== '/admin' || sess.user.role !== 'super_admin') {
         setErrorMsg(
@@ -167,20 +171,15 @@ export function AdminLoginGate({
             against PostgreSQL before unlocking any management controls.
           </p>
 
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleGoogleAdminSignIn}
-            className="mt-6 flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-[#2563FF] text-sm font-bold text-white shadow-lg shadow-[#2563FF]/25 hover:bg-[#1D4ED8] disabled:opacity-60 transition-colors"
-          >
-            {loading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Verifying Admin Role...
-              </>
-            ) : (
-              'Continue with Google (Admin)'
-            )}
-          </button>
+          <div className="mt-6">
+            <GoogleSignInButton
+              variant="dark"
+              label="Continue with Google"
+              loadingLabel="Verifying Admin Role..."
+              loading={loading}
+              onClick={handleGoogleAdminSignIn}
+            />
+          </div>
 
           <button
             type="button"

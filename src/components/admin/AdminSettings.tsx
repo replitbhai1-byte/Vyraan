@@ -1,4 +1,4 @@
-import { Download, Plus, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Plus, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { FASHION_IMAGES } from '../../data/fashion';
 import { ASSETS } from '../../data/seed';
@@ -10,9 +10,26 @@ import {
   HomepageSettings,
   WebsiteSettings,
 } from '../../types';
+import { BrandEmblem } from '../ui/BrandLogo';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ProductArtwork } from '../ui/ProductArtwork';
 import { readImageAsDataUrl } from './AdminCatalog';
+
+const DEFAULT_SECTION_ORDER = [
+  'categories',
+  'catalogTabs',
+  'offers',
+  'whyVyraan',
+  'newsletter',
+];
+
+const SECTION_LABELS: Record<string, { title: string; desc: string }> = {
+  categories: { title: 'Shop by Category', desc: 'Men, Women, Clothing & Accessories cards' },
+  catalogTabs: { title: 'Trending / Best Sellers / New Arrivals', desc: 'Tabbed product showcase' },
+  offers: { title: 'Special Offers & Split Banners', desc: 'Sale products and promo banners' },
+  whyVyraan: { title: 'Why Shop With VYRAAN', desc: 'Trust and delivery highlights' },
+  newsletter: { title: 'Newsletter Signup', desc: 'Email capture strip at the bottom' },
+};
 
 /* ==================== HOMEPAGE EDITOR ==================== */
 export function AdminHomepageEditor({
@@ -176,6 +193,74 @@ export function AdminHomepageEditor({
               />
             </label>
           ))}
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">Homepage Section Order</h2>
+            <p className="mt-0.5 text-xs text-[#667085] dark:text-zinc-400">
+              Use the up/down arrows to change the order sections appear on your homepage, then click Save Changes.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setForm({ ...form, sectionOrder: [...DEFAULT_SECTION_ORDER] })}
+            className="text-[11px] font-semibold text-[#2563FF] hover:underline"
+          >
+            Reset Order
+          </button>
+        </div>
+        <div className="space-y-2">
+          {(form.sectionOrder && form.sectionOrder.length > 0 ? form.sectionOrder : DEFAULT_SECTION_ORDER).map(
+            (sectionId, idx, list) => {
+              const meta = SECTION_LABELS[sectionId] || { title: sectionId, desc: '' };
+              const move = (delta: number) => {
+                const next = [...list];
+                const targetIdx = idx + delta;
+                if (targetIdx < 0 || targetIdx >= next.length) return;
+                const [item] = next.splice(idx, 1);
+                next.splice(targetIdx, 0, item!);
+                setForm({ ...form, sectionOrder: next });
+              };
+              return (
+                <div
+                  key={sectionId}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 px-4 py-2.5 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#101828] dark:text-zinc-100">
+                      {idx + 1}. {meta.title}
+                    </p>
+                    {meta.desc && (
+                      <p className="text-[11px] text-[#667085] dark:text-zinc-400">{meta.desc}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => move(-1)}
+                      aria-label={`Move ${meta.title} up`}
+                      className="rounded-md border border-[#E6ECF5] dark:border-zinc-700 bg-white dark:bg-zinc-900 p-1.5 text-[#101828] dark:text-zinc-100 disabled:opacity-35"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === list.length - 1}
+                      onClick={() => move(1)}
+                      aria-label={`Move ${meta.title} down`}
+                      className="rounded-md border border-[#E6ECF5] dark:border-zinc-700 bg-white dark:bg-zinc-900 p-1.5 text-[#101828] dark:text-zinc-100 disabled:opacity-35"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+          )}
         </div>
       </div>
     </form>
@@ -401,15 +486,30 @@ export function AdminBrandSettings({
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 p-4 space-y-2">
-            <label className="block font-medium text-[#101828] dark:text-zinc-100">Custom Logo (Optional)</label>
-            <p className="text-[11px] text-[#667085] dark:text-zinc-400">Leave blank to use the editorial serif text wordmark.</p>
-            {form.logoUrl && (
-              <img src={form.logoUrl} alt="Logo preview" className="h-10 object-contain my-1" />
-            )}
+          <div className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 p-4 space-y-2.5">
+            <label className="block font-medium text-[#101828] dark:text-zinc-100">Website Logo (Header, Footer & Login)</label>
+            <p className="text-[11px] text-[#667085] dark:text-zinc-400">
+              Currently showing your official crowned golden VYRAAN emblem unless you upload a custom override.
+            </p>
+            <div className="flex items-center gap-2">
+              <div className="flex h-12 flex-1 items-center justify-center rounded-lg border border-[#E6ECF5] bg-white px-3">
+                {form.logoUrl ? (
+                  <img src={form.logoUrl} alt="Logo light preview" className="h-9 object-contain" />
+                ) : (
+                  <BrandEmblem alt="VYRAAN gold emblem preview" className="h-9 w-auto" />
+                )}
+              </div>
+              <div className="flex h-12 flex-1 items-center justify-center rounded-lg border border-white/10 bg-[#0B1221] px-3">
+                {form.logoUrl ? (
+                  <img src={form.logoUrl} alt="Logo dark preview" className="h-9 object-contain" />
+                ) : (
+                  <BrandEmblem alt="VYRAAN gold emblem dark preview" className="h-9 w-auto" />
+                )}
+              </div>
+            </div>
             <div className="flex flex-wrap gap-2">
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-1.5 font-medium">
-                <Upload className="h-3.5 w-3.5" /> Upload Logo
+                <Upload className="h-3.5 w-3.5" /> Change Logo
                 <input
                   type="file"
                   accept="image/*"
@@ -424,20 +524,34 @@ export function AdminBrandSettings({
                 <button
                   type="button"
                   onClick={() => setForm({ ...form, logoUrl: '' })}
-                  className="text-[#B42318]"
+                  className="text-[#B42318] font-medium"
                 >
-                  Use Text Logo
+                  Restore Gold Emblem
                 </button>
               )}
             </div>
           </div>
 
-          <div className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 p-4 space-y-2">
-            <label className="block font-medium text-[#101828] dark:text-zinc-100">Favicon (Optional)</label>
-            <p className="text-[11px] text-[#667085] dark:text-zinc-400">Updates the browser tab icon immediately.</p>
+          <div className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 text-[#101828] dark:text-zinc-100 p-4 space-y-2.5">
+            <label className="block font-medium text-[#101828] dark:text-zinc-100">Browser Tab Icon (Favicon)</label>
+            <p className="text-[11px] text-[#667085] dark:text-zinc-400">
+              Defaults to your crowned golden VYRAAN emblem icon. Updates immediately after saving.
+            </p>
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-[#E6ECF5] bg-[#0B1221]">
+                <img
+                  src={form.faviconUrl || '/assets/favicon-64.png'}
+                  alt="Browser tab icon preview"
+                  className="h-7 w-7 object-contain"
+                />
+              </div>
+              <span className="text-[11px] text-[#667085] dark:text-zinc-400">
+                {form.faviconUrl ? 'Custom icon active' : 'Official gold emblem icon active'}
+              </span>
+            </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3 py-1.5 font-medium">
-                <Upload className="h-3.5 w-3.5" /> Upload Favicon
+                <Upload className="h-3.5 w-3.5" /> Change Favicon
                 <input
                   type="file"
                   accept="image/*"
@@ -452,9 +566,9 @@ export function AdminBrandSettings({
                 <button
                   type="button"
                   onClick={() => setForm({ ...form, faviconUrl: '' })}
-                  className="text-[#B42318]"
+                  className="text-[#B42318] font-medium"
                 >
-                  Reset
+                  Restore Gold Icon
                 </button>
               )}
             </div>

@@ -24,6 +24,7 @@ import { SupportWidget } from './components/storefront/SupportWidget';
 import { AiShopperWidget } from './components/storefront/AiShopperWidget';
 import { SupportView, TrackOrderView } from './components/storefront/SupportTrackView';
 import { ScrollProgressBar } from './components/ui/LuxuryMotion';
+import { ProductGridSkeleton } from './components/ui/Skeleton';
 import { Toast, ToastMessage } from './components/ui/Toast';
 import { api } from './services/api';
 import { useStore } from './store/useStore';
@@ -418,15 +419,6 @@ export default function App() {
           </div>
         )}
 
-        {store.bootstrapError && (
-          <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs text-amber-900">
-            Store settings could not be refreshed.{' '}
-            <button type="button" className="font-semibold underline" onClick={() => void store.refreshBootstrap()}>
-              Retry
-            </button>
-          </div>
-        )}
-
         {store.catalogError && (
           <div
             role="alert"
@@ -449,13 +441,12 @@ export default function App() {
 
         <main className="flex-1">
           {store.loading && state.products.length === 0 && !store.catalogError ? (
-            <div className="flex min-h-[45vh] items-center justify-center px-4">
-              <div className="text-center space-y-3">
-                <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#2563FF] border-t-transparent" />
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
-                  Loading live VYRAAN catalog...
-                </p>
+            <div className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-10 space-y-6">
+              <div className="space-y-2.5">
+                <div className="h-3 w-28 rounded-full vyraan-skeleton" />
+                <div className="h-8 w-64 max-w-[70%] rounded-lg vyraan-skeleton" />
               </div>
+              <ProductGridSkeleton count={8} />
             </div>
           ) : null}
           <AnimatePresence mode="wait">
@@ -564,17 +555,7 @@ export default function App() {
                 />
               )}
 
-              {route.view === 'checkout' && !store.bootstrapReady && (
-                <div role="status" className="mx-auto max-w-lg px-4 py-16 text-center text-sm text-[#667085]">
-                  {store.bootstrapError ? 'Checkout settings are unavailable.' : 'Loading checkout settings…'}
-                  {store.bootstrapError && (
-                    <button type="button" className="ml-2 font-semibold underline" onClick={() => void store.refreshBootstrap()}>
-                      Retry
-                    </button>
-                  )}
-                </div>
-              )}
-              {route.view === 'checkout' && store.bootstrapReady && (
+              {route.view === 'checkout' && (
                 <CheckoutView
                   cart={state.cart}
                   products={state.products}
@@ -623,7 +604,6 @@ export default function App() {
 
               {route.view === 'account' && (
                 <AccountView
-                  brand={state.brand}
                   customer={state.session.customer}
                   authUser={store.authUser}
                   orders={state.orders}

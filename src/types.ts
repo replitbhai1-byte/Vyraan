@@ -317,6 +317,7 @@ export interface HomepageSettings {
   showFeaturedCollections: boolean;
   showWhyVyraan: boolean;
   showNewsletter: boolean;
+  sectionOrder?: string[];
 }
 
 export interface WebsiteSettings {
@@ -372,6 +373,7 @@ export interface StoreState {
 
 export type AdminSection =
   | 'overview'
+  | 'ask-ai'
   | 'products'
   | 'categories'
   | 'brands'

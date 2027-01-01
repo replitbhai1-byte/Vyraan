@@ -1,7 +1,11 @@
 import { onAuthStateChanged } from 'firebase/auth';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { auth, logOut, signInWithGoogle } from '../lib/firebase';
-import { resolveBrandLogoUrl } from '../lib/brandAssets';
+import {
+  auth,
+  completeGoogleRedirectIfPresent,
+  logOut,
+  signInWithGoogle,
+} from '../lib/firebase';
 import {
   api,
   type BannerDTO,
@@ -259,11 +263,73 @@ function dtoOrder(o: OrderDTO): Order {
   };
 }
 
+const CATALOG_CACHE_KEY = 'vyraan_catalog_swr_v1';
+const CATALOG_CACHE_MAX_BYTES = 2 * 1024 * 1024; // 2 MB safety cap
+
+interface CachedCatalogSnapshot {
+  version: 1;
+  cachedAt: number;
+  categories: Category[];
+  brands: Brand[];
+  banners: Banner[];
+  products: Product[];
+  brand: BrandSettings;
+  homepage: HomepageSettings;
+  website: WebsiteSettings;
+}
+
+function readCatalogSnapshot(): CachedCatalogSnapshot | null {
+  try {
+    const raw = localStorage.getItem(CATALOG_CACHE_KEY);
+    if (!raw || raw.length > CATALOG_CACHE_MAX_BYTES) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedCatalogSnapshot>;
+    if (
+      parsed.version !== 1 ||
+      !Array.isArray(parsed.categories) ||
+      !Array.isArray(parsed.products)
+    ) {
+      return null;
+    }
+    return {
+      version: 1,
+      cachedAt: typeof parsed.cachedAt === 'number' ? parsed.cachedAt : 0,
+      categories: parsed.categories,
+      brands: Array.isArray(parsed.brands) ? parsed.brands : [],
+      banners: Array.isArray(parsed.banners) ? parsed.banners : [],
+      products: parsed.products,
+      brand: { ...DEFAULT_BRAND, ...(parsed.brand || {}) },
+      homepage: { ...DEFAULT_HOMEPAGE, ...(parsed.homepage || {}) },
+      website: { ...DEFAULT_WEBSITE, ...(parsed.website || {}) },
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCatalogSnapshot(snapshot: Omit<CachedCatalogSnapshot, 'version' | 'cachedAt'>) {
+  try {
+    const payload: CachedCatalogSnapshot = {
+      version: 1,
+      cachedAt: Date.now(),
+      ...snapshot,
+    };
+    const serialized = JSON.stringify(payload);
+    if (serialized.length <= CATALOG_CACHE_MAX_BYTES) {
+      localStorage.setItem(CATALOG_CACHE_KEY, serialized);
+    } else {
+      localStorage.removeItem(CATALOG_CACHE_KEY);
+    }
+  } catch {
+    // Ignore storage quota or restricted-mode errors safely
+  }
+}
+
 function emptyState(): StoreState {
+  const cached = typeof window !== 'undefined' ? readCatalogSnapshot() : null;
   return {
-    categories: [],
-    brands: [],
-    products: [],
+    categories: cached?.categories ?? [],
+    brands: cached?.brands ?? [],
+    products: cached?.products ?? [],
     orders: [],
     customers: [],
     returns: [],
@@ -271,14 +337,14 @@ function emptyState(): StoreState {
     coupons: [],
     reviews: [],
     questions: [],
-    banners: [],
+    banners: cached?.banners ?? [],
     suppliers: [],
     cart: readJson<CartItem[]>(GUEST_CART_KEY, []),
     wishlist: [],
     recentlyViewed: readJson<string[]>(RECENT_KEY, []),
-    brand: DEFAULT_BRAND,
-    homepage: DEFAULT_HOMEPAGE,
-    website: DEFAULT_WEBSITE,
+    brand: cached?.brand ?? DEFAULT_BRAND,
+    homepage: cached?.homepage ?? DEFAULT_HOMEPAGE,
+    website: cached?.website ?? DEFAULT_WEBSITE,
     session: {
       customer: null,
       isAdmin: false,
@@ -288,13 +354,13 @@ function emptyState(): StoreState {
 }
 
 export function useStore() {
+  const initialCacheRef = useRef<boolean | null>(null);
+  if (initialCacheRef.current === null) {
+    initialCacheRef.current = typeof window !== 'undefined' && readCatalogSnapshot() !== null;
+  }
   const [state, setState] = useState<StoreState>(emptyState);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCacheRef.current);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
-  const [bootstrapReady, setBootstrapReady] = useState(false);
-  const productRequestRef = useRef(0);
-  const bootstrapRequestRef = useRef(0);
   const [userError, setUserError] = useState<string | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -306,6 +372,7 @@ export function useStore() {
   const lastDbSignatureRef = useRef<string | null>(null);
   const isAdminSessionRef = useRef<boolean>(false);
   const syncInFlightRef = useRef<boolean>(false);
+  const catalogInFlightRef = useRef<Promise<void> | null>(null);
   const [integrations, setIntegrations] = useState<IntegrationFlags>({
     googleAuthEnabled: true,
     razorpayEnabled: false,
@@ -318,79 +385,88 @@ export function useStore() {
     shiprocketConfigured: false,
   });
 
-  // Update browser title dynamically
+  // Update browser title and favicon dynamically from Admin Brand Settings
   useEffect(() => {
     document.title = `${state.brand.name} — ${state.brand.tagline}`;
-  }, [state.brand.name, state.brand.tagline]);
-
-  // Settings and products can arrive independently. Neither waits for the other.
-  const refreshBootstrap = useCallback(async () => {
-    const request = ++bootstrapRequestRef.current;
-    setBootstrapError(null);
-    try {
-      const boot = await api.bootstrap();
-      if (request !== bootstrapRequestRef.current) return;
-
-      if (!boot || typeof boot !== 'object' || !Array.isArray(boot.categories)) {
-        throw new Error('Invalid storefront bootstrap payload from API server.');
-      }
-
-      const categories = boot.categories.map(dtoCategory);
-      const brands = Array.isArray(boot.brands) ? boot.brands.map(dtoBrand) : [];
-      const banners = Array.isArray(boot.banners) ? boot.banners.map(dtoBanner) : [];
-      const settings = boot.settings && typeof boot.settings === 'object' ? boot.settings : undefined;
-
-      if (boot.integrations && typeof boot.integrations === 'object') {
-        setIntegrations(boot.integrations);
-      }
-
-      const brand = { ...DEFAULT_BRAND, ...((settings?.brand as Partial<BrandSettings>) || {}) };
-      setBootstrapReady(true);
-      setState((prev) => ({
-        ...prev,
-        categories,
-        brands,
-        banners,
-        coupons: [],
-        brand: { ...brand, logoUrl: resolveBrandLogoUrl(brand.logoUrl, brand.name) },
-        homepage: { ...DEFAULT_HOMEPAGE, ...((settings?.homepage as Partial<HomepageSettings>) || {}) },
-        website: { ...DEFAULT_WEBSITE, ...((settings?.website as Partial<WebsiteSettings>) || {}) },
-      }));
-    } catch (err) {
-      if (request !== bootstrapRequestRef.current) return;
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Unable to load storefront settings.';
-      console.error('Failed to bootstrap storefront:', err);
-      setBootstrapError(message);
+    const iconHref = state.brand.faviconUrl?.trim() || '/assets/favicon-64.png';
+    let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
     }
-  }, []);
-
-  const refreshProducts = useCallback(async () => {
-    const request = ++productRequestRef.current;
-    setCatalogError(null);
-    try {
-      const prodRes = await api.products({ limit: 100 });
-      if (request !== productRequestRef.current) return;
-      if (!prodRes || typeof prodRes !== 'object' || !Array.isArray(prodRes.products)) {
-        throw new Error('Invalid products payload from API server.');
-      }
-      const products = prodRes.products.map(dtoProduct);
-      setState((prev) => ({ ...prev, products }));
-    } catch (err) {
-      if (request !== productRequestRef.current) return;
-      const message = err instanceof Error ? err.message : 'Unable to load the live catalog.';
-      console.error('Failed to load products:', err);
-      setCatalogError(message);
-    } finally {
-      if (request === productRequestRef.current) setLoading(false);
+    if (link.getAttribute('href') !== iconHref) {
+      link.setAttribute('href', iconHref);
     }
-  }, []);
+  }, [state.brand.name, state.brand.tagline, state.brand.faviconUrl]);
 
+  // Load public catalog & settings from real PostgreSQL backend (deduplicated + updates SWR snapshot atomically)
   const refreshCatalog = useCallback(async () => {
-    await Promise.all([refreshBootstrap(), refreshProducts()]);
-  }, [refreshBootstrap, refreshProducts]);
+    if (catalogInFlightRef.current) {
+      return catalogInFlightRef.current;
+    }
+    const task = (async () => {
+      setCatalogError(null);
+      try {
+        const [boot, prodRes] = await Promise.all([api.bootstrap(), api.products({ limit: 100 })]);
+
+        if (!boot || typeof boot !== 'object' || !Array.isArray(boot.categories)) {
+          throw new Error('Invalid storefront bootstrap payload from API server.');
+        }
+        if (!prodRes || typeof prodRes !== 'object' || !Array.isArray(prodRes.products)) {
+          throw new Error('Invalid products payload from API server.');
+        }
+
+        const categories = boot.categories.map(dtoCategory);
+        const brands = Array.isArray(boot.brands) ? boot.brands.map(dtoBrand) : [];
+        const banners = Array.isArray(boot.banners) ? boot.banners.map(dtoBanner) : [];
+        const products = prodRes.products.map(dtoProduct);
+        const settings = boot.settings && typeof boot.settings === 'object' ? boot.settings : undefined;
+        const brand = { ...DEFAULT_BRAND, ...((settings?.brand as Partial<BrandSettings>) || {}) };
+        const homepage = { ...DEFAULT_HOMEPAGE, ...((settings?.homepage as Partial<HomepageSettings>) || {}) };
+        const website = { ...DEFAULT_WEBSITE, ...((settings?.website as Partial<WebsiteSettings>) || {}) };
+
+        if (boot.integrations && typeof boot.integrations === 'object') {
+          setIntegrations(boot.integrations);
+        }
+
+        // Persist canonical server response so repeat visits paint instantly and deleted products never linger
+        writeCatalogSnapshot({
+          categories,
+          brands,
+          banners,
+          products,
+          brand,
+          homepage,
+          website,
+        });
+
+        setState((prev) => ({
+          ...prev,
+          categories,
+          brands,
+          banners,
+          coupons: [],
+          products,
+          brand,
+          homepage,
+          website,
+        }));
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unable to load live storefront data from the server.';
+        console.error('Failed to bootstrap storefront:', err);
+        setCatalogError(message);
+      } finally {
+        setLoading(false);
+        catalogInFlightRef.current = null;
+      }
+    })();
+    catalogInFlightRef.current = task;
+    return task;
+  }, []);
 
   useEffect(() => {
     void refreshCatalog();
@@ -724,9 +800,16 @@ export function useStore() {
     refreshAdminOverviewRef.current = refreshAdminOverview;
   }, [refreshAdminOverview]);
 
-  // Listen to Firebase Auth state changes
+  // Listen to Firebase Auth state changes (and complete mobile redirect Google Sign-In if returning)
   useEffect(() => {
     let lastSessionUid: string | null = null;
+    void completeGoogleRedirectIfPresent().then(async ({ credential }) => {
+      if (credential?.user && lastSessionUid !== credential.user.uid) {
+        lastSessionUid = credential.user.uid;
+        await api.createServerSession().catch(() => {});
+        await refreshUserData();
+      }
+    });
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (fbUser) {
         if (lastSessionUid !== fbUser.uid) {
@@ -933,9 +1016,12 @@ export function useStore() {
     [state.cart, refreshCatalog, refreshUserData]
   );
 
-  // Real Auth Actions (Google OAuth + HttpOnly server-side session cookie)
+  // Real Auth Actions (Google-only OAuth + HttpOnly server-side session cookie)
   const loginWithGoogle = useCallback(async (): Promise<UserDTO | null> => {
-    await signInWithGoogle();
+    const result = await signInWithGoogle();
+    if (result.redirected) {
+      return null;
+    }
     const sess = await api.createServerSession();
     const user = await refreshUserData();
     return user ?? sess.user;
@@ -1241,13 +1327,11 @@ export function useStore() {
 
   const updateBrand = useCallback(
     async (patch: Partial<BrandSettings>) => {
-      if (Object.keys(patch).length === 0) return;
       const next = { ...state.brand, ...patch };
-      // The displayed logo may be a delivery URL. Only send explicitly edited fields.
-      await api.adminSaveSetting('brand', patch as Record<string, unknown>);
+      const saved = await api.adminSaveSetting('brand', next as unknown as Record<string, unknown>);
       setState((prev) => ({
         ...prev,
-        brand: next,
+        brand: { ...DEFAULT_BRAND, ...((saved?.value as Partial<BrandSettings>) || next) },
       }));
       broadcastLocalSync('settings');
       await refreshCatalog();
@@ -1295,8 +1379,6 @@ export function useStore() {
     state,
     loading,
     catalogError,
-    bootstrapError,
-    bootstrapReady,
     userError,
     adminError,
     authReady,
@@ -1308,8 +1390,6 @@ export function useStore() {
     savedForLaterRows,
     syncVersion,
     refreshCatalog,
-    refreshBootstrap,
-    refreshProducts,
     refreshUserData,
     refreshAdminOverview,
     addToCart,

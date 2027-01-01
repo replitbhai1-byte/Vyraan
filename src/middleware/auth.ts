@@ -254,13 +254,18 @@ export async function syncFirebaseUser(decoded: DecodedIdToken) {
 
   try {
     const existing = await db.select().from(users).where(eq(users.uid, decoded.uid)).limit(1);
-    if (existing[0]) {
+    const matchedExisting =
+      existing[0] ||
+      (emailVerified && email && isGoogleSignIn(decoded)
+        ? (await db.select().from(users).where(eq(users.email, email)).limit(1))[0]
+        : undefined);
+    if (matchedExisting) {
       // Strictly enforce role from verified Google OAuth identity on the backend.
       // Never allow any non-authorized account to hold super_admin or admin privileges.
-      const prevRole = existing[0].role;
+      const prevRole = matchedExisting.role;
       const shouldUpdateRole = prevRole !== enforcedRole;
       if (shouldUpdateRole && prevRole !== 'customer' && enforcedRole === 'customer') {
-        void logSecurityEvent(decoded.uid, 'ROLE_TAMPER_DEMOTED', existing[0].email, {
+        void logSecurityEvent(decoded.uid, 'ROLE_TAMPER_DEMOTED', matchedExisting.email, {
           previousRole: prevRole,
           enforcedRole,
           provider: decoded.firebase?.sign_in_provider || 'unknown',
@@ -270,13 +275,14 @@ export async function syncFirebaseUser(decoded: DecodedIdToken) {
       const updated = await db
         .update(users)
         .set({
-          email: email || existing[0].email,
-          avatarUrl: avatarUrl || existing[0].avatarUrl,
-          emailVerified: emailVerified || existing[0].emailVerified,
+          uid: decoded.uid,
+          email: email || matchedExisting.email,
+          avatarUrl: avatarUrl || matchedExisting.avatarUrl,
+          emailVerified: emailVerified || matchedExisting.emailVerified,
           role: enforcedRole,
           updatedAt: new Date(),
         })
-        .where(eq(users.id, existing[0].id))
+        .where(eq(users.id, matchedExisting.id))
         .returning();
       return updated[0];
     }
