@@ -1,6 +1,7 @@
 import { ArrowUpRight } from 'lucide-react';
 import { BrandSettings, Category, StorefrontRoute, WebsiteSettings } from '../../types';
 import { BrandLogo } from '../ui/BrandLogo';
+import { RevealSection } from '../ui/LuxuryMotion';
 
 interface FooterProps {
   brand: BrandSettings;
@@ -21,7 +22,7 @@ export function Footer({ brand, website, onNavigate }: FooterProps) {
   return (
     <footer className="bg-[#0B0D10] text-white border-t border-white/10">
       <div className="mx-auto max-w-[1440px] px-4 py-14 sm:px-6 lg:px-10 lg:py-16">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
+        <RevealSection className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
           <div>
             <button
               type="button"
@@ -71,7 +72,7 @@ export function Footer({ brand, website, onNavigate }: FooterProps) {
                   <button
                     type="button"
                     onClick={() => onNavigate(link.route)}
-                    className="hover:text-white hover:underline underline-offset-4 transition-colors"
+                    className="link-luxury hover:text-white transition-colors"
                   >
                     {link.label}
                   </button>
@@ -205,7 +206,7 @@ export function Footer({ brand, website, onNavigate }: FooterProps) {
               </div>
             </div>
           </div>
-        </div>
+        </RevealSection>
 
         <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-stone-400 sm:flex-row sm:items-center sm:justify-between">
           <p>{copyrightText}</p>

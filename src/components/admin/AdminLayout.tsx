@@ -29,7 +29,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ComponentType, useEffect, useMemo, useRef, useState } from 'react';
+import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import { formatINR } from '../../data/seed';
 import type { IntegrationFlags } from '../../services/api';
 import {
@@ -281,16 +283,23 @@ export function AdminLayout(props: AdminLayoutProps) {
                 props.onSectionChange(item.id);
                 setSidebarOpen(false);
               }}
-              className={`group flex w-full items-center rounded-xl py-2.5 text-left text-[13px] font-medium transition-all duration-200 ${
+              className={`group relative flex w-full items-center rounded-xl py-2.5 text-left text-[13px] font-medium transition-colors duration-200 ${
                 isCompact ? 'justify-center px-0' : 'gap-3 px-3'
               } ${
                 active
-                  ? 'bg-[#2563FF] text-white shadow-[0_8px_22px_-8px_rgba(37,99,255,0.65)]'
+                  ? 'text-white'
                   : 'text-slate-300/80 hover:bg-white/8 hover:text-white'
               }`}
             >
-              <Icon className="h-[17px] w-[17px] shrink-0 transition-transform duration-200 group-hover:scale-105" />
-              {!isCompact && <span className="truncate">{item.label}</span>}
+              {active && (
+                <motion.span
+                  layoutId={isCompact ? 'admin-sidebar-active-compact' : 'admin-sidebar-active'}
+                  transition={{ duration: 0.28, ease: LUXURY_EASE }}
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-[#2563FF] shadow-[0_8px_22px_-8px_rgba(37,99,255,0.65)]"
+                />
+              )}
+              <Icon className="relative z-10 h-[17px] w-[17px] shrink-0 transition-transform duration-200 group-hover:scale-105" />
+              {!isCompact && <span className="relative z-10 truncate">{item.label}</span>}
             </button>
           );
         })}
@@ -338,17 +347,29 @@ export function AdminLayout(props: AdminLayoutProps) {
       </aside>
 
       {/* Mobile Sidebar Drawer */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            className="absolute inset-0 bg-[#0B1221]/65 backdrop-blur-[2px]"
-            onClick={() => setSidebarOpen(false)}
-          />
-          <aside className="relative h-full w-72 max-w-[85vw] shadow-2xl animate-drawer-left">
-            {SidebarContent(false)}
-          </aside>
-        </div>
-      )}
+      <AnimatePresence>
+        {sidebarOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="absolute inset-0 bg-[#0B1221]/65 backdrop-blur-[2px]"
+              onClick={() => setSidebarOpen(false)}
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.3, ease: LUXURY_EASE }}
+              className="relative h-full w-72 max-w-[85vw] shadow-2xl"
+            >
+              {SidebarContent(false)}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Main Content Workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -406,8 +427,15 @@ export function AdminLayout(props: AdminLayoutProps) {
                 )}
               </button>
 
+              <AnimatePresence>
               {notifOpen && (
-                <div className="absolute right-0 top-11 z-50 w-80 overflow-hidden rounded-2xl border border-[#E6ECF5] dark:border-slate-800 bg-white dark:bg-[#101828] shadow-2xl animate-dropdown">
+                <motion.div
+                  initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  transition={{ duration: 0.18, ease: LUXURY_EASE }}
+                  className="absolute right-0 top-11 z-50 w-80 overflow-hidden rounded-2xl border border-[#E6ECF5] dark:border-slate-800 bg-white dark:bg-[#101828] shadow-2xl origin-top-right"
+                >
                   <div className="flex items-center justify-between border-b border-[#E6ECF5] dark:border-slate-800 px-4 py-3">
                     <p className="text-xs font-semibold text-[#101828] dark:text-slate-100">
                       Notifications
@@ -447,8 +475,9 @@ export function AdminLayout(props: AdminLayoutProps) {
                       ))
                     )}
                   </div>
-                </div>
+                </motion.div>
               )}
+              </AnimatePresence>
             </div>
 
             <button
@@ -470,10 +499,15 @@ export function AdminLayout(props: AdminLayoutProps) {
           </div>
         </header>
 
-        <main
-          key={props.section}
-          className="flex-1 p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-8 lg:pb-8 max-w-[1400px] w-full overflow-x-hidden animate-vyraan-in"
-        >
+        <main className="flex-1 p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-8 lg:pb-8 max-w-[1400px] w-full overflow-x-hidden">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={props.section}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: LUXURY_EASE }}
+            >
           {props.section === 'overview' && (
             <AdminOverview
               products={props.products}
@@ -654,6 +688,8 @@ export function AdminLayout(props: AdminLayoutProps) {
               onNotify={props.onNotify}
             />
           )}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
 

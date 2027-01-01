@@ -1,8 +1,10 @@
 import { ChevronLeft, ChevronRight, SlidersHorizontal, Star, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { matchesGenderFilter } from '../../data/fashion';
 import { calcDiscountPercent, formatINR } from '../../data/seed';
 import { Brand, Category, Product, ProductGender, StorefrontRoute } from '../../types';
+import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import { ProductCard } from './ProductCard';
 
 interface ShopViewProps {
@@ -731,35 +733,47 @@ export function ShopView({
       </div>
 
       {/* Mobile Filter Drawer */}
-      {filtersOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            className="absolute inset-0 bg-black/45"
-            onClick={() => setFiltersOpen(false)}
-          />
-          <aside className="relative flex h-full w-80 max-w-[85vw] flex-col overflow-y-auto bg-[#F5F8FC] p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#E6ECF5] pb-4 mb-5">
-              <h2 className="text-base font-semibold text-[#101828]">Filter Products</h2>
+      <AnimatePresence>
+        {filtersOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
+              onClick={() => setFiltersOpen(false)}
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.3, ease: LUXURY_EASE }}
+              className="relative flex h-full w-80 max-w-[85vw] flex-col overflow-y-auto bg-[#F5F8FC] p-6 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-[#E6ECF5] pb-4 mb-5">
+                <h2 className="text-base font-semibold text-[#101828]">Filter Products</h2>
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen(false)}
+                  aria-label="Close filters"
+                  className="rounded-lg p-1.5 text-[#667085] hover:bg-[#EEF3FA]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              {FilterPanel}
               <button
                 type="button"
                 onClick={() => setFiltersOpen(false)}
-                aria-label="Close filters"
-                className="rounded-lg p-1.5 text-[#667085] hover:bg-[#EEF3FA]"
+                className="mt-6 w-full rounded-lg bg-[#101828] py-2.5 text-sm font-semibold text-white"
               >
-                <X className="h-5 w-5" />
+                Show {filtered.length} Results
               </button>
-            </div>
-            {FilterPanel}
-            <button
-              type="button"
-              onClick={() => setFiltersOpen(false)}
-              className="mt-6 w-full rounded-lg bg-[#101828] py-2.5 text-sm font-semibold text-white"
-            >
-              Show {filtered.length} Results
-            </button>
-          </aside>
-        </div>
-      )}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -14,7 +14,9 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import {
   ACCESSORIES_SUBCATEGORIES,
   CLOTHING_SUBCATEGORIES,
@@ -677,9 +679,15 @@ export function Header({
               <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-[0.14em]">
                 Bag
               </span>
-              <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-white/15 px-1 text-[10.5px] font-bold text-white tabular-nums">
+              <motion.span
+                key={cartCount}
+                initial={{ scale: 0.72, opacity: 0.6 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 0.24, ease: LUXURY_EASE }}
+                className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-white/15 px-1 text-[10.5px] font-bold text-white tabular-nums"
+              >
                 {cartCount}
-              </span>
+              </motion.span>
             </button>
           </div>
         </div>
@@ -917,13 +925,24 @@ export function Header({
       </header>
 
       {/* Mobile Navigation Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            className="absolute inset-0 bg-[#0B0D10]/60 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative flex h-full w-80 max-w-[86vw] flex-col bg-[#FAF9F6] p-6 shadow-2xl animate-drawer-left">
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
+              className="absolute inset-0 bg-[#0B0D10]/60 backdrop-blur-xs"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.3, ease: LUXURY_EASE }}
+              className="relative flex h-full w-80 max-w-[86vw] flex-col bg-[#FAF9F6] p-6 shadow-2xl"
+            >
             <div className="flex items-center justify-between border-b border-stone-200 pb-4">
               <BrandLogo name={brand.name} logoUrl={brand.logoUrl} compact />
               <button
@@ -975,9 +994,10 @@ export function Header({
                 My Account &amp; Orders
               </button>
             </div>
-          </aside>
-        </div>
-      )}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

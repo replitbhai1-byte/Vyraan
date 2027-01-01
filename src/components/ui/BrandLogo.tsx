@@ -17,10 +17,10 @@ export function BrandLogo({ name, logoUrl, inverted = false, compact = false }: 
   }
 
   return (
-    <span className="inline-flex items-center gap-2.5 select-none whitespace-nowrap shrink-0">
+    <span className="group inline-flex items-center gap-2.5 select-none whitespace-nowrap shrink-0">
       <svg
         viewBox="0 0 40 40"
-        className={`${compact ? 'h-7 w-7' : 'h-8 w-8'} shrink-0`}
+        className={`${compact ? 'h-7 w-7' : 'h-8 w-8'} shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-105`}
         aria-hidden="true"
       >
         <defs>

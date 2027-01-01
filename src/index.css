@@ -352,8 +352,165 @@
   animation: vyraanSheetUp 280ms var(--ease-luxury) both;
 }
 
+/* ===== GLOBAL LUXURY MICRO-INTERACTIONS (GPU-friendly, zero re-renders) ===== */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    transition:
+      transform 180ms var(--ease-luxury),
+      background-color 200ms var(--ease-luxury),
+      border-color 200ms var(--ease-luxury),
+      color 200ms var(--ease-luxury),
+      box-shadow 220ms var(--ease-luxury),
+      opacity 180ms var(--ease-luxury);
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    transform: scale(0.975);
+  }
+
+  button svg,
+  a svg {
+    transition: transform 220ms var(--ease-luxury), color 200ms var(--ease-luxury);
+  }
+
+  button:not(:disabled):hover svg.lucide-arrow-right,
+  a:hover svg.lucide-arrow-right {
+    transform: translateX(2.5px);
+  }
+
+  button:not(:disabled):hover svg.lucide-arrow-left,
+  a:hover svg.lucide-arrow-left {
+    transform: translateX(-2.5px);
+  }
+
+  button:not(:disabled):hover svg.lucide-x {
+    transform: rotate(90deg);
+  }
+
+  button:not(:disabled):hover svg.lucide-plus {
+    transform: rotate(90deg);
+  }
+
+  a {
+    transition:
+      color 200ms var(--ease-luxury),
+      opacity 200ms var(--ease-luxury),
+      border-color 200ms var(--ease-luxury),
+      background-color 200ms var(--ease-luxury);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  textarea,
+  select {
+    transition:
+      border-color 200ms var(--ease-luxury),
+      box-shadow 220ms var(--ease-luxury),
+      background-color 200ms var(--ease-luxury);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,
+  textarea:focus,
+  select:focus {
+    box-shadow: 0 0 0 3px rgba(37, 99, 255, 0.14);
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    transition: transform 160ms var(--ease-spring), accent-color 160ms var(--ease-luxury);
+    cursor: pointer;
+  }
+
+  input[type="checkbox"]:active,
+  input[type="radio"]:active {
+    transform: scale(0.86);
+  }
+
+  input[type="checkbox"]:checked,
+  input[type="radio"]:checked {
+    animation: vyraanPopIn 220ms var(--ease-spring);
+  }
+
+  table tbody tr {
+    transition: background-color 180ms var(--ease-luxury);
+  }
+
+  table tbody tr:hover {
+    background-color: rgba(245, 248, 252, 0.72);
+  }
+
+  .dark table tbody tr:hover {
+    background-color: rgba(255, 255, 255, 0.03);
+  }
+}
+
+/* Editorial expanding underline link */
+.link-luxury {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.link-luxury::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  height: 1px;
+  width: 100%;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform 280ms var(--ease-luxury);
+}
+
+.link-luxury:hover::after,
+.link-luxury:focus-visible::after {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+/* Micro pop-in for badges, icons, checks & swatches */
+@keyframes vyraanPopIn {
+  0% { transform: scale(0.82); opacity: 0.7; }
+  65% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-pop-in {
+  animation: vyraanPopIn 260ms var(--ease-spring) both;
+}
+
+/* Validation error shake */
+@keyframes vyraanShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+
+.animate-shake {
+  animation: vyraanShake 360ms var(--ease-luxury);
+}
+
+/* Toast countdown bar */
+@keyframes vyraanToastProgress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+.animate-toast-progress {
+  transform-origin: left center;
+  animation: vyraanToastProgress 3.6s linear forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+  }
   .animate-vyraan-in,
   .hero-mask-inner,
   .animate-hero-kenburns,
@@ -365,6 +522,10 @@
   .animate-cart-bump,
   .animate-heart-pop,
   .animate-marquee,
+  .animate-sheet-up,
+  .animate-pop-in,
+  .animate-shake,
+  .animate-toast-progress,
   .skeleton-shimmer,
   .confirm-circle,
   .confirm-check {
@@ -375,5 +536,9 @@
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
+  }
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    transform: none !important;
   }
 }

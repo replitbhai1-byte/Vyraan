@@ -19,8 +19,10 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatINR } from '../../data/seed';
+import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import {
   api,
   type AdminCatalogAnalyticsDTO,
@@ -347,8 +349,15 @@ export function AdminProducts({
                 <ChevronDown className="h-4 w-4" />
               </button>
             </div>
+            <AnimatePresence>
             {addMenuOpen && (
-              <div className="absolute right-0 z-30 mt-2 w-60 rounded-2xl border border-[#E6ECF5] bg-white p-1.5 shadow-xl">
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                transition={{ duration: 0.16, ease: LUXURY_EASE }}
+                className="absolute right-0 z-30 mt-2 w-60 rounded-2xl border border-[#E6ECF5] bg-white p-1.5 shadow-xl origin-top-right"
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -394,44 +403,73 @@ export function AdminProducts({
                   <History className="h-4 w-4 text-[#475569]" />
                   <span>Import History</span>
                 </button>
-              </div>
+              </motion.div>
             )}
+            </AnimatePresence>
           </div>
         </div>
       </div>
 
       {/* Real Recorded Analytics Strip */}
       {analytics && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4">
+        <motion.div
+          initial="hidden"
+          animate="show"
+          variants={{
+            hidden: {},
+            show: { transition: { staggerChildren: 0.045 } },
+          }}
+          className="grid grid-cols-2 gap-3 lg:grid-cols-5"
+        >
+          <motion.div
+            variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+            transition={{ duration: 0.3, ease: LUXURY_EASE }}
+            className="rounded-2xl border border-[#E6ECF5] bg-white p-4 transition-shadow hover:shadow-md"
+          >
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">Catalog Size</p>
-            <p className="mt-1 font-display text-2xl font-bold text-[#101828]">{analytics.totalProducts}</p>
+            <p className="mt-1 font-display text-2xl font-bold text-[#101828] tabular-nums">{analytics.totalProducts}</p>
             <p className="text-[11px] text-[#667085]">
               {analytics.publishedCount} live • {analytics.draftCount} draft
             </p>
-          </div>
-          <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4">
+          </motion.div>
+          <motion.div
+            variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+            transition={{ duration: 0.3, ease: LUXURY_EASE }}
+            className="rounded-2xl border border-[#E6ECF5] bg-white p-4 transition-shadow hover:shadow-md"
+          >
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">Units Sold</p>
-            <p className="mt-1 font-display text-2xl font-bold text-[#101828]">{analytics.totalUnitsSold}</p>
+            <p className="mt-1 font-display text-2xl font-bold text-[#101828] tabular-nums">{analytics.totalUnitsSold}</p>
             <p className="text-[11px] text-[#667085]">Non-cancelled orders</p>
-          </div>
-          <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4">
+          </motion.div>
+          <motion.div
+            variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+            transition={{ duration: 0.3, ease: LUXURY_EASE }}
+            className="rounded-2xl border border-[#E6ECF5] bg-white p-4 transition-shadow hover:shadow-md"
+          >
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">Catalog Revenue</p>
-            <p className="mt-1 font-display text-2xl font-bold text-emerald-600">
+            <p className="mt-1 font-display text-2xl font-bold text-emerald-600 tabular-nums">
               {formatINR(analytics.totalRevenue)}
             </p>
             <p className="text-[11px] text-[#667085]">Recorded order totals</p>
-          </div>
-          <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4">
+          </motion.div>
+          <motion.div
+            variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+            transition={{ duration: 0.3, ease: LUXURY_EASE }}
+            className="rounded-2xl border border-[#E6ECF5] bg-white p-4 transition-shadow hover:shadow-md"
+          >
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">Stock Alerts</p>
-            <p className="mt-1 font-display text-2xl font-bold text-amber-600">
+            <p className="mt-1 font-display text-2xl font-bold text-amber-600 tabular-nums">
               {analytics.lowStockCount + analytics.outOfStockCount}
             </p>
             <p className="text-[11px] text-[#667085]">
               {analytics.outOfStockCount} out • {analytics.lowStockCount} low
             </p>
-          </div>
-          <div className="col-span-2 lg:col-span-1 rounded-2xl border border-[#E6ECF5] bg-white p-4">
+          </motion.div>
+          <motion.div
+            variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+            transition={{ duration: 0.3, ease: LUXURY_EASE }}
+            className="col-span-2 lg:col-span-1 rounded-2xl border border-[#E6ECF5] bg-white p-4 transition-shadow hover:shadow-md"
+          >
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085] flex items-center gap-1">
               <TrendingUp className="h-3 w-3 text-[#2563FF]" /> Top Performer
             </p>
@@ -443,8 +481,8 @@ export function AdminProducts({
                 ? `${analytics.bestPerformers[0].unitsSold} sold • ${formatINR(analytics.bestPerformers[0].revenue)}`
                 : `${analytics.totalViews} view(s) tracked`}
             </p>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
 
       {/* Gender Segmented Switch */}
@@ -466,14 +504,21 @@ export function AdminProducts({
                 setGenderFilter(tab.id);
                 setPage(1);
               }}
-              className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold transition ${
+              className={`relative inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold transition-colors ${
                 active
-                  ? 'border-[#101828] bg-[#101828] text-white'
+                  ? 'border-transparent text-white'
                   : 'border-[#E6ECF5] bg-white text-[#475569] hover:border-[#101828]'
               }`}
             >
-              <span>{tab.label}</span>
-              <span className={`font-mono text-[10px] ${active ? 'text-white/75' : 'text-[#98A2B3]'}`}>
+              {active && (
+                <motion.span
+                  layoutId="admin-products-gender-pill"
+                  transition={{ duration: 0.24, ease: LUXURY_EASE }}
+                  className="pointer-events-none absolute inset-0 rounded-full bg-[#101828]"
+                />
+              )}
+              <span className="relative z-10">{tab.label}</span>
+              <span className={`relative z-10 font-mono text-[10px] ${active ? 'text-white/75' : 'text-[#98A2B3]'}`}>
                 {tab.count}
               </span>
             </button>
@@ -582,8 +627,15 @@ export function AdminProducts({
       </div>
 
       {/* Bulk Action Toolbar */}
+      <AnimatePresence>
       {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] p-3.5 text-xs">
+        <motion.div
+          initial={{ opacity: 0, y: -8, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -6, scale: 0.99 }}
+          transition={{ duration: 0.2, ease: LUXURY_EASE }}
+          className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] p-3.5 text-xs"
+        >
           <span className="font-bold text-[#1D4ED8] mr-1">{selectedIds.size} selected</span>
           <button
             type="button"
@@ -693,8 +745,9 @@ export function AdminProducts({
             Delete
           </button>
           {bulkBusy && <Loader2 className="h-4 w-4 animate-spin text-[#2563FF]" />}
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Table */}
       <div className="overflow-x-auto rounded-3xl border border-[#E6ECF5] bg-white">

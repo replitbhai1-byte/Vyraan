@@ -15,7 +15,9 @@ import {
   Truck,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import { ASSETS, calcDiscountPercent, formatINR } from '../../data/seed';
 import { api, type QuestionDTO, type ReviewDTO } from '../../services/api';
 import { Category, Product, ProductQuestion, Review, StorefrontRoute, WebsiteSettings } from '../../types';
@@ -381,22 +383,28 @@ export function ProductDetailView({
                 aria-label="Zoom image"
                 className="block h-full w-full cursor-zoom-in focus:outline-none"
               >
-                <div
-                  key={activeGalleryIdx}
-                  className="h-full w-full animate-vyraan-in"
-                >
-                  <ProductArtwork
-                    src={activeMedia.src}
-                    alt={`${product.name} — ${activeMedia.label}`}
-                    artworkKey={product.artworkKey}
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={activeGalleryIdx}
+                    initial={{ opacity: 0.25, scale: 1.02 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0.25, scale: 0.99 }}
+                    transition={{ duration: 0.28, ease: LUXURY_EASE }}
                     className="h-full w-full"
-                    imgClassName={`h-full w-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                      activeMedia.zoom
-                        ? 'scale-125 group-hover:scale-150'
-                        : 'group-hover:scale-[1.04]'
-                    }`}
-                  />
-                </div>
+                  >
+                    <ProductArtwork
+                      src={activeMedia.src}
+                      alt={`${product.name} — ${activeMedia.label}`}
+                      artworkKey={product.artworkKey}
+                      className="h-full w-full"
+                      imgClassName={`h-full w-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                        activeMedia.zoom
+                          ? 'scale-125 group-hover:scale-150'
+                          : 'group-hover:scale-[1.04]'
+                      }`}
+                    />
+                  </motion.div>
+                </AnimatePresence>
               </button>
               <button
                 type="button"
@@ -708,38 +716,61 @@ export function ProductDetailView({
             type="button"
             onClick={() => setActiveTab('details')}
             className={`relative pb-3.5 text-sm font-semibold transition-colors ${
-              activeTab === 'details'
-                ? 'text-[#101828] after:absolute after:bottom-0 after:inset-x-0 after:h-[2px] after:bg-[#101828]'
-                : 'text-[#667085] hover:text-[#101828]'
+              activeTab === 'details' ? 'text-[#101828]' : 'text-[#667085] hover:text-[#101828]'
             }`}
           >
             Specifications
+            {activeTab === 'details' && (
+              <motion.span
+                layoutId="pdp-tab-indicator"
+                transition={{ duration: 0.26, ease: LUXURY_EASE }}
+                className="absolute bottom-0 inset-x-0 h-[2px] bg-[#101828]"
+              />
+            )}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('reviews')}
             className={`relative pb-3.5 text-sm font-semibold transition-colors tabular-nums ${
-              activeTab === 'reviews'
-                ? 'text-[#101828] after:absolute after:bottom-0 after:inset-x-0 after:h-[2px] after:bg-[#101828]'
-                : 'text-[#667085] hover:text-[#101828]'
+              activeTab === 'reviews' ? 'text-[#101828]' : 'text-[#667085] hover:text-[#101828]'
             }`}
           >
             Customer Reviews ({productReviews.length})
+            {activeTab === 'reviews' && (
+              <motion.span
+                layoutId="pdp-tab-indicator"
+                transition={{ duration: 0.26, ease: LUXURY_EASE }}
+                className="absolute bottom-0 inset-x-0 h-[2px] bg-[#101828]"
+              />
+            )}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('qa')}
             className={`relative inline-flex items-center gap-1.5 pb-3.5 text-sm font-semibold transition-colors tabular-nums ${
-              activeTab === 'qa'
-                ? 'text-[#101828] after:absolute after:bottom-0 after:inset-x-0 after:h-[2px] after:bg-[#101828]'
-                : 'text-[#667085] hover:text-[#101828]'
+              activeTab === 'qa' ? 'text-[#101828]' : 'text-[#667085] hover:text-[#101828]'
             }`}
           >
             <MessageCircleQuestion className="h-4 w-4" /> Q&amp;A ({productQuestions.length})
+            {activeTab === 'qa' && (
+              <motion.span
+                layoutId="pdp-tab-indicator"
+                transition={{ duration: 0.26, ease: LUXURY_EASE }}
+                className="absolute bottom-0 inset-x-0 h-[2px] bg-[#101828]"
+              />
+            )}
           </button>
         </div>
 
-        <div key={activeTab} className="mt-8 animate-vyraan-in">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.24, ease: LUXURY_EASE }}
+            className="mt-8"
+          >
           {activeTab === 'details' ? (
             <div className="max-w-3xl space-y-6">
               {product.highlights && product.highlights.length > 0 && (
@@ -1012,7 +1043,8 @@ export function ProductDetailView({
               </form>
             </div>
           )}
-        </div>
+          </motion.div>
+        </AnimatePresence>
       </section>
 
       {/* Frequently Bought Together Bundle */}

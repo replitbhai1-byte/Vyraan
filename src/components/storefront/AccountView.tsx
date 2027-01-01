@@ -23,6 +23,8 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import { FormEvent, useEffect, useState } from 'react';
 import { formatINR, INDIAN_STATES } from '../../data/seed';
 import {
@@ -549,14 +551,20 @@ export function AccountView({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-[#2563FF] text-white'
-                    : 'text-[#475569] hover:bg-[#F5F8FC] hover:text-[#101828]'
+                className={`relative flex w-full items-center gap-3 overflow-hidden rounded-xl px-4 py-2.5 text-left text-xs font-semibold transition-colors ${
+                  active ? 'text-white' : 'text-[#475569] hover:bg-[#F5F8FC] hover:text-[#101828]'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{t.label}</span>
+                {active && (
+                  <motion.span
+                    layoutId="account-active-tab"
+                    transition={{ duration: 0.26, ease: LUXURY_EASE }}
+                    className="absolute inset-0 rounded-xl bg-[#2563FF]"
+                    aria-hidden="true"
+                  />
+                )}
+                <Icon className="relative z-10 h-4 w-4 shrink-0" />
+                <span className="relative z-10">{t.label}</span>
               </button>
             );
           })}
@@ -571,6 +579,15 @@ export function AccountView({
         </nav>
 
         <div className="lg:col-span-9 space-y-6">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={tab}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: LUXURY_EASE }}
+              className="space-y-6"
+            >
           {tab === 'profile' && (
             <div className="space-y-6 max-w-xl">
               <div className="rounded-3xl border border-[#E6ECF5] bg-white p-6 space-y-4">
@@ -1187,13 +1204,30 @@ export function AccountView({
               </div>
             </div>
           )}
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
 
       {/* Order Details & Tracking Timeline Modal */}
+      <AnimatePresence>
       {detailOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setDetailOrder(null)}>
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 space-y-5" onClick={(e) => e.stopPropagation()}>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
+          onClick={() => setDetailOrder(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 10 }}
+            transition={{ duration: 0.26, ease: LUXURY_EASE }}
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 space-y-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-start justify-between border-b border-[#E6ECF5] pb-4">
               <div>
                 <p className="text-xs font-semibold text-[#2563FF]">Order Details</p>
@@ -1210,7 +1244,14 @@ export function AccountView({
                   const done = idx <= (cur >= 0 ? cur : 0);
                   return (
                     <div key={st} className="text-center">
-                      <div className={`mx-auto h-2 rounded-full ${done ? 'bg-[#2563FF]' : 'bg-[#E6ECF5]'}`} />
+                      <div className="mx-auto h-2 overflow-hidden rounded-full bg-[#E6ECF5]">
+                        <motion.div
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: done ? 1 : 0 }}
+                          transition={{ duration: 0.45, delay: idx * 0.07, ease: LUXURY_EASE }}
+                          className="h-full origin-left rounded-full bg-[#2563FF]"
+                        />
+                      </div>
                       <p className={`mt-1.5 text-[10.5px] font-semibold ${done ? 'text-[#101828]' : 'text-[#98A2B3]'}`}>{st}</p>
                     </div>
                   );
@@ -1237,14 +1278,30 @@ export function AccountView({
                 Courier: <strong>{detailOrder.courier || 'Pending'}</strong> · AWB: <strong className="font-mono-tabular">{detailOrder.trackingId || 'Pending'}</strong>
               </p>
             )}
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Printable Tax Invoice Modal */}
+      <AnimatePresence>
       {invoiceData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setInvoiceData(null)}>
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 sm:p-8 space-y-5" onClick={(e) => e.stopPropagation()}>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
+          onClick={() => setInvoiceData(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 10 }}
+            transition={{ duration: 0.26, ease: LUXURY_EASE }}
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 sm:p-8 space-y-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-start justify-between border-b border-[#E6ECF5] pb-4">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#2563FF]">Tax Invoice</p>
@@ -1303,9 +1360,10 @@ export function AccountView({
               <div className="flex justify-between text-[#667085]"><span>Included GST</span><span>{formatINR(invoiceData.order.taxAmount || 0)}</span></div>
               <div className="flex justify-between border-t border-[#E6ECF5] pt-2 text-sm font-bold text-[#101828]"><span>Grand Total</span><span>{formatINR(invoiceData.order.total)}</span></div>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

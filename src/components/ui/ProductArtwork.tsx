@@ -22,6 +22,7 @@ export function ProductArtwork({
   imgClassName = 'h-full w-full object-cover',
 }: ProductArtworkProps) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   if (src && !failed) {
     return (
@@ -31,8 +32,11 @@ export function ProductArtwork({
           alt={alt}
           referrerPolicy="no-referrer"
           loading="lazy"
+          onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
-          className={imgClassName}
+          className={`${imgClassName} transition-opacity duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
         />
       </div>
     );

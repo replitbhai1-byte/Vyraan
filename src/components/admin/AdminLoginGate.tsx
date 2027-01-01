@@ -1,9 +1,11 @@
 import { ArrowLeft, Check, Copy, Loader2, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useState } from 'react';
 import { formatFirebaseAuthError, logOut, signInWithGoogle } from '../../lib/firebase';
 import { api, type UserDTO } from '../../services/api';
 import { BrandSettings } from '../../types';
 import { BrandLogo } from '../ui/BrandLogo';
+import { LUXURY_EASE } from '../ui/LuxuryMotion';
 
 export function AdminLoginGate({
   brand,
@@ -62,7 +64,12 @@ export function AdminLoginGate({
 
   return (
     <div className="min-h-screen bg-[#F5F8FC] px-4 py-10 flex items-center justify-center">
-      <div className="w-full max-w-4xl grid grid-cols-1 overflow-hidden rounded-3xl border border-[#E6ECF5] bg-white shadow-xl lg:grid-cols-12 animate-vyraan-in">
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.45, ease: LUXURY_EASE }}
+        className="w-full max-w-4xl grid grid-cols-1 overflow-hidden rounded-3xl border border-[#E6ECF5] bg-white shadow-xl lg:grid-cols-12"
+      >
         {/* Left Security Column */}
         <div className="bg-[#0B1221] p-8 sm:p-10 text-white lg:col-span-5 flex flex-col justify-between">
           <div>
@@ -93,7 +100,7 @@ export function AdminLoginGate({
         {/* Right Sign-In Column */}
         <div className="p-6 sm:p-10 lg:col-span-7 flex flex-col justify-center">
           {(errorMsg || (currentUser && currentUser.role !== 'super_admin')) && (
-            <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900">
+            <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900 animate-shake">
               <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
               <div className="space-y-2 min-w-0 flex-1">
                 <p className="font-bold">
@@ -183,7 +190,7 @@ export function AdminLoginGate({
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Customer Storefront
           </button>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }
