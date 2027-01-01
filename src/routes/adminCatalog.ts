@@ -1284,17 +1284,28 @@ adminCatalogRouter.post('/products/bulk', async (req: AuthRequest, res) => {
       for (const pid of productIds) {
         try {
           await db.transaction(async (tx) => {
-            await tx
-              .update(orderItems)
-              .set({ productId: null })
-              .where(eq(orderItems.productId, pid));
+            await tx.update(orderItems).set({ productId: null }).where(eq(orderItems.productId, pid));
+            await tx.execute(sql`UPDATE product_imports SET published_product_id = NULL WHERE published_product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM product_import_images WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM product_categories WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM product_images WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM product_specifications WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM product_variants WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM product_questions WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM reviews WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM stock_movements WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM inventory WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM cart_items WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM wishlist_items WHERE product_id = ${pid}`);
             await tx.delete(products).where(eq(products.id, pid));
           });
           affected++;
-        } catch {
+        } catch (delErr) {
+          console.error('[bulk-delete] failed for', pid, delErr);
           skipped.push(pid);
         }
       }
+      if (affected > 0) emitSyncEvent('catalog', 'deleted', 'bulk');
     }
 
     await recordCatalogAudit(req.dbUser!.uid, 'BULK_PRODUCT_ACTION', 'product', action, {
@@ -1309,7 +1320,7 @@ adminCatalogRouter.post('/products/bulk', async (req: AuthRequest, res) => {
       message:
         action === 'delete'
           ? skipped.length > 0
-            ? `Deleted ${affected} product(s). ${skipped.length} product(s) failed — please run drizzle/0002_allow_product_delete.sql on your database first.`
+            ? `Deleted ${affected} product(s). ${skipped.length} product(s) could not be deleted — check server logs for details.`
             : `Deleted ${affected} product(s). Past order records remain preserved.`
           : `Successfully applied "${action}" to ${affected} product(s).`,
     });

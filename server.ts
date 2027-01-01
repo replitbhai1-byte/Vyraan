@@ -3889,23 +3889,32 @@ app.put('/api/admin/products/:id', requireAdmin, async (req: AuthRequest, res) =
 
 app.delete('/api/admin/products/:id', requireAdmin, async (req: AuthRequest, res) => {
   try {
-    const id = String(req.params['id']);
+    const id = String(req.params['id']).trim();
+    if (!id) {
+      res.status(400).json({ error: 'Product ID is required.' });
+      return;
+    }
     await db.transaction(async (tx) => {
-      await tx
-        .update(orderItems)
-        .set({ productId: null })
-        .where(eq(orderItems.productId, id));
+      await tx.update(orderItems).set({ productId: null }).where(eq(orderItems.productId, id));
+      await tx.execute(sql`UPDATE product_imports SET published_product_id = NULL WHERE published_product_id = ${id}`);
+      await tx.execute(sql`DELETE FROM product_import_images WHERE product_id = ${id}`);
+      await tx.execute(sql`DELETE FROM product_categories WHERE product_id = ${id}`);
+      await tx.execute(sql`DELETE FROM product_images WHERE product_id = ${id}`);
+      await tx.execute(sql`DELETE FROM product_specifications WHERE product_id = ${id}`);
+      await tx.execute(sql`DELETE FROM product_variants WHERE product_id = ${id}`);
+      await tx.delete(productQuestions).where(eq(productQuestions.productId, id));
+      await tx.delete(reviews).where(eq(reviews.productId, id));
+      await tx.delete(stockMovements).where(eq(stockMovements.productId, id));
+      await tx.execute(sql`DELETE FROM inventory WHERE product_id = ${id}`);
+      await tx.delete(cartItems).where(eq(cartItems.productId, id));
+      await tx.delete(wishlistItems).where(eq(wishlistItems.productId, id));
       await tx.delete(products).where(eq(products.id, id));
     });
     await recordAudit(req.dbUser!.uid, 'DELETE_PRODUCT', 'product', id);
+    emitSyncEvent('catalog', 'deleted', id);
     res.json({ ok: true });
   } catch (err) {
-    sendError(
-      res,
-      500,
-      'Failed to delete product. If using an older database schema, run drizzle/0002_allow_product_delete.sql first.',
-      err
-    );
+    sendError(res, 500, 'Failed to delete product.', err);
   }
 });
 
@@ -4629,6 +4638,9 @@ app.post('/api/admin/clean-slate', requireAdmin, async (req: AuthRequest, res) =
         summary.imports = true;
       }
       if (opts.catalog) {
+        await tx.execute(sql`UPDATE order_items SET product_id = NULL WHERE product_id IS NOT NULL`);
+        await tx.execute(sql`UPDATE product_imports SET published_product_id = NULL WHERE published_product_id IS NOT NULL`);
+        await tx.execute(sql`DELETE FROM product_import_images WHERE product_id IS NOT NULL`);
         await tx.execute(sql`DELETE FROM product_categories`);
         await tx.execute(sql`DELETE FROM product_images`);
         await tx.execute(sql`DELETE FROM product_specifications`);
