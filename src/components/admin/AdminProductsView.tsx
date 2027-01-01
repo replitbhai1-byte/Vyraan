@@ -39,13 +39,15 @@ export function AdminProducts({
   onDelete,
   onRefresh,
   onNotify,
+  syncVersion,
 }: {
   products: Product[];
   categories: Category[];
-  onUpsert: (product: Product) => void;
-  onDelete: (id: string) => void;
+  onUpsert: (product: Product) => void | Promise<void>;
+  onDelete: (id: string) => void | Promise<void>;
   onRefresh?: () => void;
   onNotify: (msg: string) => void;
+  syncVersion?: number;
 }) {
   const [rows, setRows] = useState<AdminCatalogProductDTO[]>([]);
   const [total, setTotal] = useState(0);
@@ -149,7 +151,7 @@ export function AdminProducts({
     if (!editorOpen && !importerTab) {
       void loadCatalog();
     }
-  }, [loadCatalog, editorOpen, importerTab]);
+  }, [loadCatalog, editorOpen, importerTab, syncVersion]);
 
   const catMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
@@ -1002,12 +1004,19 @@ export function AdminProducts({
         confirmLabel="Delete Product"
         destructive
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          if (deleteTarget) {
-            onDelete(deleteTarget.id);
-            setTimeout(() => void loadCatalog(), 400);
-          }
+        onConfirm={async () => {
+          const target = deleteTarget;
           setDeleteTarget(null);
+          if (!target) return;
+          try {
+            await onDelete(target.id);
+            onNotify(`Deleted "${target.name}" from database.`);
+            await loadCatalog();
+            onRefresh?.();
+          } catch (err) {
+            onNotify(err instanceof Error ? err.message : 'Failed to delete product.');
+            await loadCatalog();
+          }
         }}
       />
       <ConfirmModal

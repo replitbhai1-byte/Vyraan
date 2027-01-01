@@ -90,30 +90,31 @@ interface AdminLayoutProps {
   onAdminLogout: () => void;
   onSectionChange: (section: AdminSection) => void;
   onBackToStore: () => void;
-  onUpsertProduct: (p: Product) => void;
-  onDeleteProduct: (id: string) => void;
-  onUpdateStock: (id: string, stock: number) => void;
-  onUpsertCategory: (c: Category) => void;
-  onDeleteCategory: (id: string) => void;
-  onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  onUpsertProduct: (p: Product) => void | Promise<void>;
+  onDeleteProduct: (id: string) => void | Promise<void>;
+  onUpdateStock: (id: string, stock: number) => void | Promise<void>;
+  onUpsertCategory: (c: Category) => void | Promise<void>;
+  onDeleteCategory: (id: string) => void | Promise<void>;
+  onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void | Promise<void>;
   onUpdateOrderTracking: (
     orderId: string,
     patch: { trackingId?: string; courier?: string; forwardingStatus?: Order['forwardingStatus'] }
-  ) => void;
-  onDeleteOrder: (orderId: string) => void;
-  onUpdateReturnStatus: (returnId: string, status: ReturnRequest['status']) => void;
-  onToggleReviewStatus: (id: string) => void;
-  onDeleteReview: (id: string) => void;
-  onUpsertBanner: (b: Banner) => void;
-  onDeleteBanner: (id: string) => void;
-  onUpsertSupplier: (s: Supplier) => void;
-  onDeleteSupplier: (id: string) => void;
-  onUpdateHomepage: (patch: Partial<HomepageSettings>) => void;
-  onUpdateBrand: (patch: Partial<BrandSettings>) => void;
-  onUpdateWebsite: (patch: Partial<WebsiteSettings>) => void;
+  ) => void | Promise<void>;
+  onDeleteOrder: (orderId: string) => void | Promise<void>;
+  onUpdateReturnStatus: (returnId: string, status: ReturnRequest['status']) => void | Promise<void>;
+  onToggleReviewStatus: (id: string) => void | Promise<void>;
+  onDeleteReview: (id: string) => void | Promise<void>;
+  onUpsertBanner: (b: Banner) => void | Promise<void>;
+  onDeleteBanner: (id: string) => void | Promise<void>;
+  onUpsertSupplier: (s: Supplier) => void | Promise<void>;
+  onDeleteSupplier: (id: string) => void | Promise<void>;
+  onUpdateHomepage: (patch: Partial<HomepageSettings>) => void | Promise<void>;
+  onUpdateBrand: (patch: Partial<BrandSettings>) => void | Promise<void>;
+  onUpdateWebsite: (patch: Partial<WebsiteSettings>) => void | Promise<void>;
   onExportBackup: () => void;
   onResetDemoData: () => void;
   onRefreshCatalog?: () => void;
+  syncVersion?: number;
   onNotify: (msg: string) => void;
 }
 
@@ -489,6 +490,7 @@ export function AdminLayout(props: AdminLayoutProps) {
               onUpsert={props.onUpsertProduct}
               onDelete={props.onDeleteProduct}
               onRefresh={props.onRefreshCatalog}
+              syncVersion={props.syncVersion}
               onNotify={props.onNotify}
             />
           )}

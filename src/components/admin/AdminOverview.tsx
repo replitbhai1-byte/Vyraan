@@ -1,8 +1,10 @@
 import { ArrowUpRight } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { formatINR } from '../../data/seed';
 import { useCountUp } from '../../hooks/useMotion';
 import { AdminSection, Category, Customer, Order, Product } from '../../types';
+import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import { ProductArtwork } from '../ui/ProductArtwork';
 
 interface AdminOverviewProps {
@@ -140,9 +142,12 @@ export function AdminOverview({
           { label: 'Total Orders', value: String(animOrders), note: `${pendingOrders} pending or processing` },
           { label: 'Total Products', value: String(animProducts), note: `${lowStockCount} low stock (≤10 units)`, action: 'inventory' as AdminSection },
           { label: 'Customers', value: String(animCustomers), note: 'Registered customer accounts' },
-        ].map((kpi) => (
-          <div
+        ].map((kpi, idx) => (
+          <motion.div
             key={kpi.label}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: idx * 0.05, ease: LUXURY_EASE }}
             onClick={() => kpi.action && onNavigateSection(kpi.action)}
             className={`rounded-2xl border border-[#E6ECF5] dark:border-slate-800 bg-white dark:bg-[#101828] p-5 transition-all duration-200 hover:-translate-y-0.5 ${
               kpi.action ? 'cursor-pointer hover:border-[#2563FF]' : ''
@@ -153,7 +158,7 @@ export function AdminOverview({
               {kpi.value}
             </p>
             <p className="mt-1 text-xs font-medium text-[#2563FF] tabular-nums">{kpi.note}</p>
-          </div>
+          </motion.div>
         ))}
       </div>
 
@@ -175,7 +180,7 @@ export function AdminOverview({
             </p>
           ) : (
             <div className="mt-7 flex h-48 items-end gap-3 px-1">
-              {orderBars.map((bar) => {
+              {orderBars.map((bar, idx) => {
                 const isHover = hoveredBar === bar.id;
                 return (
                   <div
@@ -185,20 +190,27 @@ export function AdminOverview({
                     className="relative flex h-full flex-1 flex-col items-center justify-end gap-2 cursor-pointer"
                   >
                     {isHover && (
-                      <div className="pointer-events-none absolute -top-9 z-10 whitespace-nowrap rounded-lg bg-[#101828] dark:bg-white px-2.5 py-1 text-[10.5px] font-medium text-white dark:text-[#101828] shadow-lg animate-dropdown">
+                      <motion.div
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.16, ease: LUXURY_EASE }}
+                        className="pointer-events-none absolute -top-9 z-10 whitespace-nowrap rounded-lg bg-[#101828] dark:bg-white px-2.5 py-1 text-[10.5px] font-medium text-white dark:text-[#101828] shadow-lg"
+                      >
                         {bar.customer} · {formatINR(bar.value)}
-                      </div>
+                      </motion.div>
                     )}
                     <span className="hidden font-mono-tabular text-[10px] text-[#667085] dark:text-slate-400 sm:inline">
                       {formatINR(bar.value)}
                     </span>
-                    <div
-                      className={`w-full max-w-[54px] rounded-t-xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    <motion.div
+                      initial={{ height: 0, opacity: 0.6 }}
+                      animate={{ height: `${bar.heightPct}%`, opacity: 1 }}
+                      transition={{ duration: 0.65, delay: idx * 0.05, ease: LUXURY_EASE }}
+                      className={`w-full max-w-[54px] rounded-t-xl transition-colors duration-300 ${
                         isHover
                           ? 'bg-gradient-to-t from-[#2563FF] to-[#00C8FF] scale-x-105'
                           : 'bg-[#101828] dark:bg-slate-700'
                       }`}
-                      style={{ height: `${bar.heightPct}%` }}
                     />
                     <span className="font-mono-tabular text-[10px] text-[#667085] dark:text-slate-400">
                       {bar.id}

@@ -31,6 +31,7 @@ import {
   sanitizeText,
 } from '../lib/importer/security.ts';
 import { requireAdmin, type AuthRequest } from '../middleware/auth.ts';
+import { emitSyncEvent } from '../lib/syncBus.ts';
 
 export const DEFAULT_MAX_IMAGES_PER_PRODUCT = 100;
 export const HARD_MAX_IMAGES_PER_PRODUCT = 250;
@@ -134,6 +135,9 @@ async function recordCatalogAudit(
     await db.insert(auditLogs).values({ adminUid, action, entityType, entityId, details });
   } catch (err) {
     console.error('[Audit]', err);
+  }
+  if (entityType === 'product' || entityType === 'category' || entityType === 'brand' || entityType === 'media') {
+    emitSyncEvent('catalog', action, entityId);
   }
 }
 

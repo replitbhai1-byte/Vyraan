@@ -1,5 +1,5 @@
 import { onAuthStateChanged } from 'firebase/auth';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { auth, logOut, signInWithGoogle } from '../lib/firebase';
 import {
   api,
@@ -297,6 +297,10 @@ export function useStore() {
   const [dbCartRows, setDbCartRows] = useState<CartItemDTO[]>([]);
   const [wishlists, setWishlists] = useState<WishlistDTO[]>([]);
   const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
+  const [syncVersion, setSyncVersion] = useState<number>(0);
+  const lastDbSignatureRef = useRef<string | null>(null);
+  const isAdminSessionRef = useRef<boolean>(false);
+  const syncInFlightRef = useRef<boolean>(false);
   const [integrations, setIntegrations] = useState<IntegrationFlags>({
     googleAuthEnabled: true,
     razorpayEnabled: false,
@@ -363,6 +367,124 @@ export function useStore() {
   useEffect(() => {
     void refreshCatalog();
   }, [refreshCatalog]);
+
+  useEffect(() => {
+    isAdminSessionRef.current = Boolean(state.session.isAdmin && authUser?.role === 'super_admin');
+  }, [state.session.isAdmin, authUser?.role]);
+
+  const broadcastLocalSync = useCallback((scope: 'catalog' | 'settings' | 'orders' | 'all' = 'all') => {
+    setSyncVersion((v) => v + 1);
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('vyraan_sync');
+        ch.postMessage({ scope, ts: Date.now() });
+        ch.close();
+      }
+    } catch {
+      // Ignore if BroadcastChannel is unavailable
+    }
+  }, []);
+
+  const refreshAdminOverviewRef = useRef<() => Promise<void>>(async () => {});
+
+  // Keep every device & open tab synchronized with Neon PostgreSQL (SSE + 12s DB-signature fallback + visibility/focus/online)
+  const checkAndApplyRemoteSync = useCallback(
+    async (force = false) => {
+      if (syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
+      try {
+        const ver = await api.syncVersion();
+        const prevSig = lastDbSignatureRef.current;
+        if (force || (prevSig !== null && ver.dbSignature !== prevSig)) {
+          lastDbSignatureRef.current = ver.dbSignature;
+          await refreshCatalog();
+          if (isAdminSessionRef.current) {
+            await refreshAdminOverviewRef.current();
+          }
+          setSyncVersion((v) => v + 1);
+        } else if (prevSig === null) {
+          lastDbSignatureRef.current = ver.dbSignature;
+        }
+      } catch {
+        // Silent retry on next poll/event; never wipe existing UI on transient network blips
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    },
+    [refreshCatalog]
+  );
+
+  // Separate effect for real-time SSE + polling + focus/visibility/online + same-browser BroadcastChannel
+  // Note: refreshAdminOverview is referenced via ref below to avoid circular initialization
+  const checkSyncRef = useRef(checkAndApplyRemoteSync);
+  useEffect(() => {
+    checkSyncRef.current = checkAndApplyRemoteSync;
+  }, [checkAndApplyRemoteSync]);
+
+  useEffect(() => {
+    void checkSyncRef.current(false);
+
+    // 1. Real-time Server-Sent Events stream for instant cross-device propagation
+    let es: EventSource | null = null;
+    try {
+      if (typeof EventSource !== 'undefined') {
+        es = new EventSource('/api/sync/stream');
+        es.addEventListener('sync', (evt) => {
+          try {
+            const data = JSON.parse((evt as MessageEvent).data) as { scope?: string; reason?: string };
+            if (data.reason && data.reason !== 'init') {
+              void checkSyncRef.current(true);
+            }
+          } catch {
+            void checkSyncRef.current(true);
+          }
+        });
+      }
+    } catch {
+      // Fall back to polling cleanly
+    }
+
+    // 2. Lightweight DB-signature polling fallback (every 12s when tab is visible)
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void checkSyncRef.current(false);
+      }
+    }, 12_000);
+
+    // 3. Immediate sync when switching back to tab, focusing window, or reconnecting network
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void checkSyncRef.current(false);
+      }
+    };
+    const onFocusOrOnline = () => void checkSyncRef.current(false);
+
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocusOrOnline);
+    window.addEventListener('online', onFocusOrOnline);
+
+    // 4. Instant same-browser cross-tab sync
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        bc = new BroadcastChannel('vyraan_sync');
+        bc.onmessage = () => {
+          void checkSyncRef.current(true);
+        };
+      }
+    } catch {
+      // Ignore if unsupported
+    }
+
+    return () => {
+      es?.close();
+      window.clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocusOrOnline);
+      window.removeEventListener('online', onFocusOrOnline);
+      bc?.close();
+    };
+  }, []);
 
   // Load authenticated user's private records (cart, wishlists, orders, complaints, notifications)
   const refreshUserData = useCallback(async () => {
@@ -569,6 +691,10 @@ export function useStore() {
       setAdminError(message);
     }
   }, []);
+
+  useEffect(() => {
+    refreshAdminOverviewRef.current = refreshAdminOverview;
+  }, [refreshAdminOverview]);
 
   // Listen to Firebase Auth state changes
   useEffect(() => {
@@ -877,98 +1003,110 @@ export function useStore() {
     []
   );
 
-  // Admin Mutations (All server-verified with Bearer token!)
-  const upsertProduct = useCallback(
-    (product: Product) => {
-      const isEdit = state.products.some((p) => p.id === product.id);
-      void api
-        .adminSaveProduct(
-          {
-            id: isEdit ? product.id : undefined,
-            name: product.name,
-            sku: product.sku,
-            description: product.description,
-            categoryId: product.categoryId,
-            brandId: product.brandId || null,
-            subcategory: product.subcategory,
-            mrp: product.mrp,
-            price: product.price,
-            stock: product.stock,
-            status: product.status,
-            image: product.image,
-            artworkKey: product.artworkKey,
-            featured: product.featured,
-            trending: product.trending,
-            bestSeller: product.bestSeller,
-            newArrival: product.newArrival,
-            variants: product.variants || [],
-            specs: product.specs || [],
-            gender: product.gender || 'unisex',
-          },
-          isEdit
-        )
-        .then(() => refreshAdminOverview());
+  // Admin Mutations (STRICTLY server-authoritative: await PostgreSQL write, throw on failure, refresh & broadcast on success!)
+  const syncAfterAdminMutation = useCallback(
+    async (scope: 'catalog' | 'settings' | 'orders' | 'all' = 'all') => {
+      await Promise.all([refreshAdminOverview(), refreshCatalog()]);
+      broadcastLocalSync(scope);
     },
-    [state.products, refreshAdminOverview]
+    [refreshAdminOverview, refreshCatalog, broadcastLocalSync]
+  );
+
+  const upsertProduct = useCallback(
+    async (product: Product) => {
+      const isEdit = state.products.some((p) => p.id === product.id);
+      await api.adminSaveProduct(
+        {
+          id: isEdit ? product.id : undefined,
+          name: product.name,
+          sku: product.sku,
+          description: product.description,
+          categoryId: product.categoryId,
+          brandId: product.brandId || null,
+          subcategory: product.subcategory,
+          mrp: product.mrp,
+          price: product.price,
+          stock: product.stock,
+          status: product.status,
+          image: product.image,
+          artworkKey: product.artworkKey,
+          featured: product.featured,
+          trending: product.trending,
+          bestSeller: product.bestSeller,
+          newArrival: product.newArrival,
+          variants: product.variants || [],
+          specs: product.specs || [],
+          gender: product.gender || 'unisex',
+        },
+        isEdit
+      );
+      await syncAfterAdminMutation('catalog');
+    },
+    [state.products, syncAfterAdminMutation]
   );
 
   const deleteProduct = useCallback(
-    (productId: string) => {
-      void api.adminDeleteProduct(productId).then(() => refreshAdminOverview());
+    async (productId: string) => {
+      await api.adminDeleteProduct(productId);
+      await syncAfterAdminMutation('catalog');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const updateStock = useCallback(
-    (productId: string, stock: number) => {
-      void api.adminAdjustStock(productId, stock).then(() => refreshAdminOverview());
+    async (productId: string, stock: number) => {
+      await api.adminAdjustStock(productId, stock);
+      await syncAfterAdminMutation('catalog');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const upsertCategory = useCallback(
-    (category: Category) => {
-      void api
-        .adminSaveCategory({
-          id: category.id,
-          name: category.name,
-          slug: category.slug,
-          description: category.description,
-          image: category.image,
-          subcategories: category.subcategories,
-          active: true,
-        })
-        .then(() => refreshAdminOverview());
+    async (category: Category) => {
+      await api.adminSaveCategory({
+        id: category.id,
+        name: category.name,
+        slug: category.slug,
+        description: category.description,
+        image: category.image,
+        subcategories: category.subcategories,
+        active: true,
+      });
+      await syncAfterAdminMutation('catalog');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const deleteCategory = useCallback(
-    (categoryId: string) => {
-      void api.adminDeleteCategory(categoryId).then(() => refreshAdminOverview());
+    async (categoryId: string) => {
+      await api.adminDeleteCategory(categoryId);
+      await syncAfterAdminMutation('catalog');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const updateOrderStatus = useCallback(
-    (orderId: string, status: OrderStatus) => {
-      void api.adminUpdateOrder(orderId, { status }).then(() => refreshAdminOverview());
+    async (orderId: string, status: OrderStatus) => {
+      await api.adminUpdateOrder(orderId, { status });
+      await syncAfterAdminMutation('orders');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const updateOrderTracking = useCallback(
-    (orderId: string, patch: { trackingId?: string; courier?: string }) => {
-      void api.adminUpdateOrder(orderId, patch).then(() => refreshAdminOverview());
+    async (orderId: string, patch: { trackingId?: string; courier?: string }) => {
+      await api.adminUpdateOrder(orderId, patch);
+      await syncAfterAdminMutation('orders');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const updateReturnStatus = useCallback(
-    (returnId: string, status: ReturnRequest['status']) => {
-      void api.adminUpdateComplaint(returnId, status, 0).then(() => refreshAdminOverview());
+    async (returnId: string, status: ReturnRequest['status']) => {
+      await api.adminUpdateComplaint(returnId, status, 0);
+      await syncAfterAdminMutation('orders');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const addReview = useCallback(
@@ -986,20 +1124,22 @@ export function useStore() {
   );
 
   const toggleReviewStatus = useCallback(
-    (reviewId: string) => {
+    async (reviewId: string) => {
       const target = state.reviews.find((r) => r.id === reviewId);
       if (!target) return;
       const next = target.status === 'Approved' ? 'Hidden' : 'Approved';
-      void api.adminModerateReview(Number(reviewId), next).then(() => refreshAdminOverview());
+      await api.adminModerateReview(Number(reviewId), next);
+      await syncAfterAdminMutation('all');
     },
-    [state.reviews, refreshAdminOverview]
+    [state.reviews, syncAfterAdminMutation]
   );
 
   const deleteReview = useCallback(
-    (reviewId: string) => {
-      void api.adminDeleteReview(Number(reviewId)).then(() => refreshAdminOverview());
+    async (reviewId: string) => {
+      await api.adminDeleteReview(Number(reviewId));
+      await syncAfterAdminMutation('all');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const addProductQuestion = useCallback(
@@ -1010,79 +1150,94 @@ export function useStore() {
   );
 
   const upsertBanner = useCallback(
-    (banner: Banner) => {
-      void api
-        .adminSaveBanner({
-          id: banner.id,
-          title: banner.title,
-          subtitle: banner.subtitle,
-          ctaLabel: banner.ctaLabel,
-          targetCategory: banner.targetCategory,
-          image: banner.image,
-          active: banner.active,
-          placement: banner.placement,
-        })
-        .then(() => refreshAdminOverview());
+    async (banner: Banner) => {
+      await api.adminSaveBanner({
+        id: banner.id,
+        title: banner.title,
+        subtitle: banner.subtitle,
+        ctaLabel: banner.ctaLabel,
+        targetCategory: banner.targetCategory,
+        image: banner.image,
+        active: banner.active,
+        placement: banner.placement,
+      });
+      await syncAfterAdminMutation('catalog');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const deleteBanner = useCallback(
-    (bannerId: string) => {
-      void api.adminDeleteBanner(bannerId).then(() => refreshAdminOverview());
+    async (bannerId: string) => {
+      await api.adminDeleteBanner(bannerId);
+      await syncAfterAdminMutation('catalog');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const upsertSupplier = useCallback(
-    (supplier: Supplier) => {
-      void api
-        .adminSaveSupplier({
-          id: supplier.id,
-          name: supplier.name,
-          contactName: supplier.contact,
-          city: supplier.supplierProductId,
-          notes: supplier.trackingId,
-          status: supplier.status,
-        })
-        .then(() => refreshAdminOverview());
+    async (supplier: Supplier) => {
+      await api.adminSaveSupplier({
+        id: supplier.id,
+        name: supplier.name,
+        contactName: supplier.contact,
+        city: supplier.supplierProductId,
+        notes: supplier.trackingId,
+        status: supplier.status,
+      });
+      await syncAfterAdminMutation('catalog');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const deleteSupplier = useCallback(
-    (supplierId: string) => {
-      void api.adminDeleteSupplier(supplierId).then(() => refreshAdminOverview());
+    async (supplierId: string) => {
+      await api.adminDeleteSupplier(supplierId);
+      await syncAfterAdminMutation('catalog');
     },
-    [refreshAdminOverview]
+    [syncAfterAdminMutation]
   );
 
   const updateHomepage = useCallback(
-    (patch: Partial<HomepageSettings>) => {
-      setState((prev) => {
-        const next = { ...prev.homepage, ...patch };
-        void api.adminSaveSetting('homepage', next as unknown as Record<string, unknown>);
-        return { ...prev, homepage: next };
-      });
+    async (patch: Partial<HomepageSettings>) => {
+      const next = { ...state.homepage, ...patch };
+      const saved = await api.adminSaveSetting('homepage', next as unknown as Record<string, unknown>);
+      setState((prev) => ({
+        ...prev,
+        homepage: { ...DEFAULT_HOMEPAGE, ...((saved?.value as Partial<HomepageSettings>) || next) },
+      }));
+      broadcastLocalSync('settings');
+      await refreshCatalog();
     },
-    []
+    [state.homepage, broadcastLocalSync, refreshCatalog]
   );
 
-  const updateBrand = useCallback((patch: Partial<BrandSettings>) => {
-    setState((prev) => {
-      const next = { ...prev.brand, ...patch };
-      void api.adminSaveSetting('brand', next as unknown as Record<string, unknown>);
-      return { ...prev, brand: next };
-    });
-  }, []);
+  const updateBrand = useCallback(
+    async (patch: Partial<BrandSettings>) => {
+      const next = { ...state.brand, ...patch };
+      const saved = await api.adminSaveSetting('brand', next as unknown as Record<string, unknown>);
+      setState((prev) => ({
+        ...prev,
+        brand: { ...DEFAULT_BRAND, ...((saved?.value as Partial<BrandSettings>) || next) },
+      }));
+      broadcastLocalSync('settings');
+      await refreshCatalog();
+    },
+    [state.brand, broadcastLocalSync, refreshCatalog]
+  );
 
-  const updateWebsite = useCallback((patch: Partial<WebsiteSettings>) => {
-    setState((prev) => {
-      const next = { ...prev.website, ...patch };
-      void api.adminSaveSetting('website', next as unknown as Record<string, unknown>);
-      return { ...prev, website: next };
-    });
-  }, []);
+  const updateWebsite = useCallback(
+    async (patch: Partial<WebsiteSettings>) => {
+      const next = { ...state.website, ...patch };
+      const saved = await api.adminSaveSetting('website', next as unknown as Record<string, unknown>);
+      setState((prev) => ({
+        ...prev,
+        website: { ...DEFAULT_WEBSITE, ...((saved?.value as Partial<WebsiteSettings>) || next) },
+      }));
+      broadcastLocalSync('settings');
+      await refreshCatalog();
+    },
+    [state.website, broadcastLocalSync, refreshCatalog]
+  );
 
   const adminVerified = useCallback(
     (user: UserDTO) => {
@@ -1119,6 +1274,7 @@ export function useStore() {
     notifications,
     dbCartRows,
     savedForLaterRows,
+    syncVersion,
     refreshCatalog,
     refreshUserData,
     refreshAdminOverview,

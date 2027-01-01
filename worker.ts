@@ -76,6 +76,17 @@ async function proxyToBackend(request: Request, requestUrl: URL, env: Env): Prom
     });
 
     const responseHeaders = new Headers(upstreamRes.headers);
+    const contentType = (responseHeaders.get('content-type') || '').toLowerCase();
+    if (requestUrl.pathname === '/api' || requestUrl.pathname.startsWith('/api/')) {
+      if (contentType.includes('text/event-stream')) {
+        responseHeaders.set('Cache-Control', 'no-cache, no-store, no-transform');
+        responseHeaders.set('X-Accel-Buffering', 'no');
+      } else {
+        responseHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        responseHeaders.set('Pragma', 'no-cache');
+        responseHeaders.set('Expires', '0');
+      }
+    }
     return new Response(upstreamRes.body, {
       status: upstreamRes.status,
       statusText: upstreamRes.statusText,

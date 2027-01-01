@@ -649,6 +649,18 @@ async function parseJson<T>(res: Response): Promise<T> {
 
 export const api = {
   // Public
+  syncVersion: () =>
+    apiFetch('/api/sync/version').then((r) =>
+      parseJson<{
+        version: number;
+        dbSignature: string;
+        scope: string;
+        reason: string;
+        updatedAt: string;
+        publishedCount: number;
+      }>(r)
+    ),
+
   bootstrap: () => apiFetch('/api/bootstrap').then((r) => parseJson<{
     categories: CategoryDTO[];
     brands: BrandDTO[];

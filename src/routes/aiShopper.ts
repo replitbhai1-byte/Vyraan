@@ -4,6 +4,7 @@ import { desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import { brands, categories, products, siteSettings } from '../db/schema.ts';
+import { onSyncEvent } from '../lib/syncBus.ts';
 
 export const aiShopperRouter = express.Router();
 
@@ -89,6 +90,17 @@ interface CachedAiResponse {
 }
 const AI_RESPONSE_CACHE_TTL_MS = 60_000;
 const aiResponseCache = new Map<string, CachedAiResponse>();
+
+export function invalidateAiShopperCache(): void {
+  snapshotCache = null;
+  aiResponseCache.clear();
+}
+
+onSyncEvent((event) => {
+  if (event.scope === 'catalog' || event.scope === 'settings' || event.scope === 'all') {
+    invalidateAiShopperCache();
+  }
+});
 
 function isInstantPolicyQuery(text: string): boolean {
   const q = text.toLowerCase();

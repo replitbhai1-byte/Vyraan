@@ -1,8 +1,10 @@
 import { ArrowRight, Bookmark, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useMemo } from 'react';
 import { formatINR } from '../../data/seed';
 import { type CartItemDTO } from '../../services/api';
 import { CartItem, Product, StorefrontRoute, WebsiteSettings } from '../../types';
+import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import { ProductArtwork } from '../ui/ProductArtwork';
 
 interface SharedCartProps {
@@ -72,8 +74,6 @@ export function CartDrawer({
       .slice(0, 3);
   }, [props.products, props.cart]);
 
-  if (!open) return null;
-
   const progressPct = Math.min(
     100,
     Math.round((totals.subtotal / Math.max(1, props.website.freeShippingThreshold)) * 100)
@@ -81,12 +81,24 @@ export function CartDrawer({
   const remainingForFree = Math.max(0, props.website.freeShippingThreshold - totals.subtotal);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        className="absolute inset-0 bg-black/48 backdrop-blur-[3px] transition-opacity"
-        onClick={onClose}
-      />
-      <aside className="relative flex h-full w-full max-w-md flex-col bg-[#F5F8FC] shadow-2xl animate-drawer-right">
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            className="absolute inset-0 bg-black/48 backdrop-blur-[3px]"
+            onClick={onClose}
+          />
+          <motion.aside
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ duration: 0.34, ease: LUXURY_EASE }}
+            className="relative flex h-full w-full max-w-md flex-col bg-[#F5F8FC] shadow-2xl"
+          >
         <div className="flex items-center justify-between border-b border-[#E6ECF5] bg-white px-6 py-5">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="h-4 w-4 text-[#101828]" />
@@ -323,8 +335,10 @@ export function CartDrawer({
             </div>
           </div>
         )}
-      </aside>
-    </div>
+          </motion.aside>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }
 

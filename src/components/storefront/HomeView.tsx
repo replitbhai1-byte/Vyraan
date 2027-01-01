@@ -27,6 +27,7 @@ import {
   StorefrontRoute,
   StylePreference,
 } from '../../types';
+import { LUXURY_EASE, LuxuryLine } from '../ui/LuxuryMotion';
 import { ProductArtwork } from '../ui/ProductArtwork';
 import { ProductGridSkeleton } from '../ui/Skeleton';
 import { FlashSaleSection } from './FlashSaleBar';
@@ -346,8 +347,13 @@ export function HomeView({
 
             {/* Right 4-col Split MEN / WOMEN Editorial Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 lg:col-span-4 gap-4">
-              <button
+              <motion.button
                 type="button"
+                initial={{ opacity: 0, x: 18 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.65, delay: 0.12, ease: LUXURY_EASE }}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.99 }}
                 onClick={() => onNavigate({ view: 'shop', gender: 'men' })}
                 className="group relative flex min-h-[220px] lg:min-h-0 flex-1 flex-col justify-end overflow-hidden bg-[#0B0D10] p-6 text-left"
               >
@@ -371,10 +377,15 @@ export function HomeView({
                     Explore <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
                   </span>
                 </div>
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                initial={{ opacity: 0, x: 18 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.65, delay: 0.22, ease: LUXURY_EASE }}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.99 }}
                 onClick={() => onNavigate({ view: 'shop', gender: 'women' })}
                 className="group relative flex min-h-[220px] lg:min-h-0 flex-1 flex-col justify-end overflow-hidden bg-[#0B0D10] p-6 text-left"
               >
@@ -398,9 +409,11 @@ export function HomeView({
                     Explore <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
                   </span>
                 </div>
-              </button>
+              </motion.button>
             </div>
           </div>
+
+          <LuxuryLine className="mt-6 text-[#111315]" />
 
           {/* 2. 4-Column Luxury Service Standards */}
           <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -409,12 +422,16 @@ export function HomeView({
               { icon: QrCode, title: 'Platform Fee', desc: 'Flat ₹10 per order' },
               { icon: Truck, title: 'Delivery', desc: 'Free above ₹999' },
               { icon: ShieldCheck, title: 'Protection', desc: 'Verified buyer care' },
-            ].map((item) => {
+            ].map((item, idx) => {
               const Icon = item.icon;
               return (
-                <div
+                <motion.div
                   key={item.title}
-                  className="flex items-center gap-3 border border-stone-200 bg-[#FAF9F6] px-4 py-3.5"
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 'some' }}
+                  transition={{ duration: 0.48, delay: idx * 0.06, ease: LUXURY_EASE }}
+                  className="flex items-center gap-3 border border-stone-200 bg-[#FAF9F6] px-4 py-3.5 transition-colors hover:border-stone-300 hover:bg-white"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-stone-200 bg-white text-[#111315]">
                     <Icon className="h-4 w-4" />
@@ -427,7 +444,7 @@ export function HomeView({
                       {item.desc}
                     </p>
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>

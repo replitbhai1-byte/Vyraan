@@ -65,6 +65,7 @@ import {
   isValidUpiId,
 } from './src/routes/directUpi.ts';
 import { aiShopperRouter } from './src/routes/aiShopper.ts';
+import { attachSseClient, emitSyncEvent, getCurrentSyncState, type SyncScope } from './src/lib/syncBus.ts';
 
 const app = express();
 const PORT = Number(process.env['PORT'] || 3000);
@@ -91,6 +92,17 @@ app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+// Prevent stale caching of all dynamic API responses across mobile browsers, CDN, and proxies
+app.use('/api', (req, res, next) => {
+  if (req.path !== '/sync/stream') {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Surrogate-Control', 'no-store');
+  }
   next();
 });
 
@@ -470,6 +482,25 @@ async function recordAudit(
   } catch (err) {
     console.error('Audit log insert failed:', err);
   }
+  const scopeMap: Record<string, SyncScope> = {
+    product: 'catalog',
+    category: 'catalog',
+    brand: 'catalog',
+    banner: 'catalog',
+    supplier: 'catalog',
+    settings: 'settings',
+    order: 'orders',
+    complaint: 'orders',
+    razorpay_order: 'orders',
+    review: 'reviews',
+    question: 'reviews',
+    user: 'customers',
+    system: 'all',
+  };
+  const scope = scopeMap[entityType];
+  if (scope) {
+    emitSyncEvent(scope, action, entityId);
+  }
 }
 
 function csvCell(value: unknown): string {
@@ -600,8 +631,48 @@ app.get('/api/health', async (_req, res) => {
   res.status(dbOk ? 200 : 503).json({
     ok: dbOk,
     dbOk,
+    syncVersion: getCurrentSyncState().version,
     integrations,
   });
+});
+
+// Live Cross-Device Synchronization: canonical DB signature + SSE stream
+app.get('/api/sync/version', async (_req, res) => {
+  try {
+    const result = await db.execute(sql`
+      SELECT
+        (SELECT COUNT(*)::int FROM products) AS product_count,
+        (SELECT COALESCE(MAX(EXTRACT(EPOCH FROM updated_at))::bigint, 0) FROM products) AS product_ts,
+        (SELECT COUNT(*)::int FROM products WHERE status = 'Published') AS published_count,
+        (SELECT COALESCE(SUM(stock)::bigint, 0) FROM products) AS stock_sum,
+        (SELECT COALESCE(SUM(price)::bigint, 0) FROM products) AS price_sum,
+        (SELECT COUNT(*)::int FROM categories) AS category_count,
+        (SELECT COUNT(*)::int FROM brands) AS brand_count,
+        (SELECT COUNT(*)::int FROM banners) AS banner_count,
+        (SELECT COALESCE(MAX(EXTRACT(EPOCH FROM updated_at))::bigint, 0) FROM site_settings WHERE key IN ('brand', 'homepage', 'website')) AS settings_ts
+    `);
+    const row = (Array.isArray(result.rows) ? result.rows[0] : undefined) as Record<string, unknown> | undefined;
+    const dbSignature = row
+      ? `${row.product_count}:${row.published_count}:${row.product_ts}:${row.stock_sum}:${row.price_sum}:${row.category_count}:${row.brand_count}:${row.banner_count}:${row.settings_ts}`
+      : 'empty';
+    const state = getCurrentSyncState();
+    res.json({
+      version: state.version,
+      dbSignature,
+      scope: state.scope,
+      reason: state.reason,
+      updatedAt: state.updatedAt,
+      publishedCount: Number(row?.published_count || 0),
+    });
+  } catch (err) {
+    sendError(res, 500, 'Failed to read sync version.', err);
+  }
+});
+
+app.get('/api/sync/stream', (req, res) => {
+  const detach = attachSseClient(res);
+  req.on('close', detach);
+  res.on('close', detach);
 });
 
 app.get('/api/bootstrap', async (_req, res) => {
@@ -3750,6 +3821,25 @@ app.put('/api/admin/products/:id', requireAdmin, async (req: AuthRequest, res) =
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid product update.' });
       return;
+    }
+    const rawExpected = typeof req.body?.expectedUpdatedAt === 'string' ? req.body.expectedUpdatedAt : null;
+    if (rawExpected) {
+      const [current] = await db
+        .select({ updatedAt: products.updatedAt })
+        .from(products)
+        .where(eq(products.id, id))
+        .limit(1);
+      if (!current) {
+        res.status(404).json({ error: 'Product not found.' });
+        return;
+      }
+      if (current.updatedAt && Math.abs(current.updatedAt.getTime() - new Date(rawExpected).getTime()) > 1000) {
+        res.status(409).json({
+          error: 'This product was updated from another device. Reloading the latest version before saving.',
+          code: 'CONFLICT',
+        });
+        return;
+      }
     }
     const { taxPercent, id: _ignored, ...rest } = parsed.data;
     const [updated] = await db

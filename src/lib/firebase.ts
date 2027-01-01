@@ -197,7 +197,7 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(input, { ...init, headers, credentials: 'same-origin' });
+  return fetch(input, { cache: 'no-store', ...init, headers, credentials: 'same-origin' });
 }
 
 export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
@@ -209,5 +209,5 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(input, { ...init, headers, credentials: 'same-origin' });
+  return fetch(input, { cache: 'no-store', ...init, headers, credentials: 'same-origin' });
 }

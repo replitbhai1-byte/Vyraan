@@ -21,19 +21,28 @@ export function AdminHomepageEditor({
   onNotify,
 }: {
   homepage: HomepageSettings;
-  onUpdate: (patch: Partial<HomepageSettings>) => void;
+  onUpdate: (patch: Partial<HomepageSettings>) => void | Promise<void>;
   onNotify: (msg: string) => void;
 }) {
   const [form, setForm] = useState<HomepageSettings>(homepage);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setForm(homepage);
   }, [homepage]);
 
-  const handleSave = (e: FormEvent) => {
+  const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    onUpdate(form);
-    onNotify('Homepage updated. Preview the storefront to see your changes.');
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onUpdate(form);
+      onNotify('Homepage saved to PostgreSQL and synced across all devices.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save homepage settings.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -324,19 +333,28 @@ export function AdminBrandSettings({
   onNotify,
 }: {
   brand: BrandSettings;
-  onUpdate: (patch: Partial<BrandSettings>) => void;
+  onUpdate: (patch: Partial<BrandSettings>) => void | Promise<void>;
   onNotify: (msg: string) => void;
 }) {
   const [form, setForm] = useState<BrandSettings>(brand);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setForm(brand);
   }, [brand]);
 
-  const handleSave = (e: FormEvent) => {
+  const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    onUpdate(form);
-    onNotify('Brand settings saved across storefront, footer, and browser tab.');
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onUpdate(form);
+      onNotify('Brand settings saved to PostgreSQL and synced across all devices.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save brand settings.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -513,26 +531,35 @@ export function AdminWebsiteSettings({
 }: {
   website: WebsiteSettings;
   integrations?: IntegrationFlags;
-  onUpdate: (patch: Partial<WebsiteSettings>) => void;
+  onUpdate: (patch: Partial<WebsiteSettings>) => void | Promise<void>;
   onExportBackup: () => void;
   onResetDemoData: () => void;
   onNotify: (msg: string) => void;
 }) {
   const [form, setForm] = useState<WebsiteSettings>(website);
+  const [saving, setSaving] = useState(false);
   const [confirmRefresh, setConfirmRefresh] = useState(false);
 
   useEffect(() => {
     setForm(website);
   }, [website]);
 
-  const handleSave = (e: FormEvent) => {
+  const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    onUpdate({
-      ...form,
-      freeShippingThreshold: Math.max(0, Number(form.freeShippingThreshold)),
-      flatShippingFee: Math.max(0, Number(form.flatShippingFee)),
-    });
-    onNotify('All website settings saved live to database.');
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onUpdate({
+        ...form,
+        freeShippingThreshold: Math.max(0, Number(form.freeShippingThreshold)),
+        flatShippingFee: Math.max(0, Number(form.flatShippingFee)),
+      });
+      onNotify('All website settings saved to PostgreSQL and synced across all devices.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save website settings.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (

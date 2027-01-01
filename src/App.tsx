@@ -23,6 +23,7 @@ import { StyleOnboardingModal } from './components/storefront/StyleOnboardingMod
 import { SupportWidget } from './components/storefront/SupportWidget';
 import { AiShopperWidget } from './components/storefront/AiShopperWidget';
 import { SupportView, TrackOrderView } from './components/storefront/SupportTrackView';
+import { ScrollProgressBar } from './components/ui/LuxuryMotion';
 import { Toast, ToastMessage } from './components/ui/Toast';
 import { api } from './services/api';
 import { useStore } from './store/useStore';
@@ -357,6 +358,7 @@ export default function App() {
             void store.refreshAdminOverview();
             void store.refreshCatalog();
           }}
+          syncVersion={store.syncVersion}
           onNotify={notify}
         />
         <Toast toast={toast} onDismiss={() => setToast(null)} />
@@ -394,6 +396,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <ScrollProgressBar />
       <div className="flex min-h-screen flex-col bg-white text-[#101828] pb-16 lg:pb-0">
         <Header
           brand={state.brand}

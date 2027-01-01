@@ -1,7 +1,9 @@
 import { ArrowRight, Check, Heart, Minus, Plus, ShieldCheck, ShoppingBag, Star, Truck, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { calcDiscountPercent, formatINR } from '../../data/seed';
 import { Product } from '../../types';
+import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import { ProductArtwork } from '../ui/ProductArtwork';
 
 interface QuickViewModalProps {
@@ -47,35 +49,45 @@ export function QuickViewModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [product, onClose]);
 
-  if (!product) return null;
-
-  const images = Array.from(
-    new Set([product.image, ...(product.gallery || [])].filter(Boolean))
-  );
-  const discount = calcDiscountPercent(product.mrp, product.price);
-  const savings = Math.max(0, product.mrp - product.price);
-  const outOfStock = product.stock <= 0;
+  const images = product
+    ? Array.from(new Set([product.image, ...(product.gallery || [])].filter(Boolean)))
+    : [];
+  const discount = product ? calcDiscountPercent(product.mrp, product.price) : 0;
+  const savings = product ? Math.max(0, product.mrp - product.price) : 0;
+  const outOfStock = !product || product.stock <= 0;
 
   const handleAdd = () => {
-    if (outOfStock) return;
+    if (!product || outOfStock) return;
     onAddToCart(product.id, qty, selectedVariant || undefined);
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1100);
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Quick view ${product.name}`}
-    >
-      <div
-        className="absolute inset-0 bg-[#0B1221]/60 backdrop-blur-[3px]"
-        onClick={onClose}
-      />
+    <AnimatePresence>
+      {product && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Quick view ${product.name}`}
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="absolute inset-0 bg-[#0B1221]/60 backdrop-blur-[3px]"
+            onClick={onClose}
+          />
 
-      <div className="relative z-10 grid max-h-[90vh] w-full max-w-4xl grid-cols-1 overflow-y-auto rounded-3xl border border-[#E6ECF5] bg-white shadow-[0_32px_90px_-24px_rgba(11,18,33,0.45)] animate-modal-pop md:grid-cols-12 md:overflow-hidden">
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ duration: 0.28, ease: LUXURY_EASE }}
+            className="relative z-10 grid max-h-[90vh] w-full max-w-4xl grid-cols-1 overflow-y-auto rounded-3xl border border-[#E6ECF5] bg-white shadow-[0_32px_90px_-24px_rgba(11,18,33,0.45)] md:grid-cols-12 md:overflow-hidden"
+          >
         <button
           type="button"
           onClick={onClose}
@@ -280,7 +292,9 @@ export function QuickViewModal({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }
