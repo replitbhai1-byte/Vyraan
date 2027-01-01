@@ -1,6 +1,7 @@
 import { onAuthStateChanged } from 'firebase/auth';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { auth, logOut, signInWithGoogle } from '../lib/firebase';
+import { resolveBrandLogoUrl } from '../lib/brandAssets';
 import {
   api,
   type BannerDTO,
@@ -343,6 +344,7 @@ export function useStore() {
         setIntegrations(boot.integrations);
       }
 
+      const brand = { ...DEFAULT_BRAND, ...((settings?.brand as Partial<BrandSettings>) || {}) };
       setBootstrapReady(true);
       setState((prev) => ({
         ...prev,
@@ -350,7 +352,7 @@ export function useStore() {
         brands,
         banners,
         coupons: [],
-        brand: { ...DEFAULT_BRAND, ...((settings?.brand as Partial<BrandSettings>) || {}) },
+        brand: { ...brand, logoUrl: resolveBrandLogoUrl(brand.logoUrl, brand.name) },
         homepage: { ...DEFAULT_HOMEPAGE, ...((settings?.homepage as Partial<HomepageSettings>) || {}) },
         website: { ...DEFAULT_WEBSITE, ...((settings?.website as Partial<WebsiteSettings>) || {}) },
       }));

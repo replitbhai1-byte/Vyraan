@@ -623,6 +623,7 @@ export default function App() {
 
               {route.view === 'account' && (
                 <AccountView
+                  brand={state.brand}
                   customer={state.session.customer}
                   authUser={store.authUser}
                   orders={state.orders}

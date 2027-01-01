@@ -55,6 +55,8 @@ import {
   StylePreference,
 } from '../../types';
 import { ProductCard } from './ProductCard';
+import { BrandLogo } from '../ui/BrandLogo';
+import type { BrandSettings } from '../../types';
 
 type AccountTab =
   | 'profile'
@@ -70,6 +72,7 @@ type AccountTab =
 const TIMELINE_STEPS: OrderStatus[] = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
 
 export function AccountView({
+  brand,
   customer,
   authUser,
   orders,
@@ -96,6 +99,7 @@ export function AccountView({
   onNotify,
   onRefreshUser,
 }: {
+  brand: BrandSettings;
   customer: Customer | null;
   authUser: UserDTO | null;
   orders: Order[];
@@ -246,8 +250,8 @@ export function AccountView({
       <div className="mx-auto max-w-lg px-4 py-12 sm:py-16 animate-vyraan-in">
         <div className="rounded-3xl border border-[#E6ECF5] bg-white p-7 sm:p-10 shadow-sm">
           <div className="text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EFF6FF] text-[#2563FF]">
-              <ShieldCheck className="h-7 w-7" />
+            <div className="flex justify-center">
+              <BrandLogo name={brand.name} logoUrl={brand.logoUrl} />
             </div>
             <h1 className="mt-4 font-display text-3xl font-bold text-[#101828]">Customer Portal</h1>
             <p className="mt-1.5 text-sm text-[#667085]">
@@ -506,6 +510,7 @@ export function AccountView({
   return (
     <div className="mx-auto max-w-[1320px] px-4 py-10 sm:px-6 lg:px-10 animate-vyraan-in">
       {/* Header strip — strictly ZERO Admin links in Customer Portal */}
+      <BrandLogo name={brand.name} logoUrl={brand.logoUrl} compact />
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E6ECF5] pb-6">
         <div className="flex items-center gap-4">
           {authUser.avatarUrl ? (

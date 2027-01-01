@@ -32,6 +32,8 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { LUXURY_EASE } from '../ui/LuxuryMotion';
+import { BrandLogo } from '../ui/BrandLogo';
+import { resolveBrandLogoUrl } from '../../lib/brandAssets';
 import { formatINR } from '../../data/seed';
 import type { IntegrationFlags } from '../../services/api';
 import {
@@ -226,9 +228,7 @@ export function AdminLayout(props: AdminLayoutProps) {
             onClick={props.onBackToStore}
             className="text-left focus:outline-none truncate"
           >
-            <span className="font-display text-xl font-bold tracking-[0.14em] text-white">
-              {props.brand.name}
-            </span>
+            <BrandLogo name={props.brand.name} logoUrl={props.brand.logoUrl} inverted compact />
             <span className="ml-2 text-[10px] font-semibold tracking-[0.14em] text-[#00C8FF] uppercase">
               Admin
             </span>
@@ -238,9 +238,11 @@ export function AdminLayout(props: AdminLayoutProps) {
             type="button"
             onClick={props.onBackToStore}
             title={props.brand.name}
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#2563FF] to-[#00C8FF] font-display text-lg font-bold text-white"
+            className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-[#171510] font-display text-lg font-bold text-white"
           >
-            {props.brand.name.slice(0, 1)}
+            {resolveBrandLogoUrl(props.brand.logoUrl, props.brand.name)
+              ? <img src={resolveBrandLogoUrl(props.brand.logoUrl, props.brand.name)} alt={props.brand.name} className="h-full w-full object-contain" />
+              : props.brand.name.slice(0, 1)}
           </button>
         )}
         <button
@@ -396,6 +398,9 @@ export function AdminLayout(props: AdminLayoutProps) {
               )}
             </button>
             <p className="truncate text-xs text-[#667085] dark:text-slate-400">
+              {resolveBrandLogoUrl(props.brand.logoUrl, props.brand.name) && (
+                <img src={resolveBrandLogoUrl(props.brand.logoUrl, props.brand.name)} alt="" className="mr-2 inline-block h-6 w-6 rounded-md object-contain align-middle" />
+              )}
               Admin Console <span className="mx-1.5 opacity-50">/</span>
               <span className="font-semibold text-[#101828] dark:text-slate-100">{activeLabel}</span>
             </p>
