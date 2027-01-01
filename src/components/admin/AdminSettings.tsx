@@ -348,7 +348,12 @@ export function AdminBrandSettings({
     if (saving) return;
     setSaving(true);
     try {
-      await onUpdate(form);
+      const changes = Object.fromEntries(
+        (Object.keys(form) as (keyof BrandSettings)[])
+          .filter((key) => form[key] !== brand[key])
+          .map((key) => [key, form[key]])
+      ) as Partial<BrandSettings>;
+      await onUpdate(changes);
       onNotify('Brand settings saved to PostgreSQL and synced across all devices.');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save brand settings.');

@@ -418,6 +418,15 @@ export default function App() {
           </div>
         )}
 
+        {store.bootstrapError && (
+          <div role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs text-amber-900">
+            Store settings could not be refreshed.{' '}
+            <button type="button" className="font-semibold underline" onClick={() => void store.refreshBootstrap()}>
+              Retry
+            </button>
+          </div>
+        )}
+
         {store.catalogError && (
           <div
             role="alert"
@@ -555,7 +564,17 @@ export default function App() {
                 />
               )}
 
-              {route.view === 'checkout' && (
+              {route.view === 'checkout' && !store.bootstrapReady && (
+                <div role="status" className="mx-auto max-w-lg px-4 py-16 text-center text-sm text-[#667085]">
+                  {store.bootstrapError ? 'Checkout settings are unavailable.' : 'Loading checkout settings…'}
+                  {store.bootstrapError && (
+                    <button type="button" className="ml-2 font-semibold underline" onClick={() => void store.refreshBootstrap()}>
+                      Retry
+                    </button>
+                  )}
+                </div>
+              )}
+              {route.view === 'checkout' && store.bootstrapReady && (
                 <CheckoutView
                   cart={state.cart}
                   products={state.products}

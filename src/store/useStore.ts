@@ -290,6 +290,10 @@ export function useStore() {
   const [state, setState] = useState<StoreState>(emptyState);
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
+  const [bootstrapReady, setBootstrapReady] = useState(false);
+  const productRequestRef = useRef(0);
+  const bootstrapRequestRef = useRef(0);
   const [userError, setUserError] = useState<string | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -318,51 +322,73 @@ export function useStore() {
     document.title = `${state.brand.name} — ${state.brand.tagline}`;
   }, [state.brand.name, state.brand.tagline]);
 
-  // Load public catalog & settings from real PostgreSQL backend
-  const refreshCatalog = useCallback(async () => {
-    setCatalogError(null);
+  // Settings and products can arrive independently. Neither waits for the other.
+  const refreshBootstrap = useCallback(async () => {
+    const request = ++bootstrapRequestRef.current;
+    setBootstrapError(null);
     try {
-      const [boot, prodRes] = await Promise.all([api.bootstrap(), api.products({ limit: 100 })]);
+      const boot = await api.bootstrap();
+      if (request !== bootstrapRequestRef.current) return;
 
       if (!boot || typeof boot !== 'object' || !Array.isArray(boot.categories)) {
         throw new Error('Invalid storefront bootstrap payload from API server.');
-      }
-      if (!prodRes || typeof prodRes !== 'object' || !Array.isArray(prodRes.products)) {
-        throw new Error('Invalid products payload from API server.');
       }
 
       const categories = boot.categories.map(dtoCategory);
       const brands = Array.isArray(boot.brands) ? boot.brands.map(dtoBrand) : [];
       const banners = Array.isArray(boot.banners) ? boot.banners.map(dtoBanner) : [];
-      const products = prodRes.products.map(dtoProduct);
       const settings = boot.settings && typeof boot.settings === 'object' ? boot.settings : undefined;
 
       if (boot.integrations && typeof boot.integrations === 'object') {
         setIntegrations(boot.integrations);
       }
 
+      setBootstrapReady(true);
       setState((prev) => ({
         ...prev,
         categories,
         brands,
         banners,
         coupons: [],
-        products,
         brand: { ...DEFAULT_BRAND, ...((settings?.brand as Partial<BrandSettings>) || {}) },
         homepage: { ...DEFAULT_HOMEPAGE, ...((settings?.homepage as Partial<HomepageSettings>) || {}) },
         website: { ...DEFAULT_WEBSITE, ...((settings?.website as Partial<WebsiteSettings>) || {}) },
       }));
     } catch (err) {
+      if (request !== bootstrapRequestRef.current) return;
       const message =
         err instanceof Error
           ? err.message
-          : 'Unable to load live storefront data from the server.';
+          : 'Unable to load storefront settings.';
       console.error('Failed to bootstrap storefront:', err);
-      setCatalogError(message);
-    } finally {
-      setLoading(false);
+      setBootstrapError(message);
     }
   }, []);
+
+  const refreshProducts = useCallback(async () => {
+    const request = ++productRequestRef.current;
+    setCatalogError(null);
+    try {
+      const prodRes = await api.products({ limit: 100 });
+      if (request !== productRequestRef.current) return;
+      if (!prodRes || typeof prodRes !== 'object' || !Array.isArray(prodRes.products)) {
+        throw new Error('Invalid products payload from API server.');
+      }
+      const products = prodRes.products.map(dtoProduct);
+      setState((prev) => ({ ...prev, products }));
+    } catch (err) {
+      if (request !== productRequestRef.current) return;
+      const message = err instanceof Error ? err.message : 'Unable to load the live catalog.';
+      console.error('Failed to load products:', err);
+      setCatalogError(message);
+    } finally {
+      if (request === productRequestRef.current) setLoading(false);
+    }
+  }, []);
+
+  const refreshCatalog = useCallback(async () => {
+    await Promise.all([refreshBootstrap(), refreshProducts()]);
+  }, [refreshBootstrap, refreshProducts]);
 
   useEffect(() => {
     void refreshCatalog();
@@ -1213,11 +1239,13 @@ export function useStore() {
 
   const updateBrand = useCallback(
     async (patch: Partial<BrandSettings>) => {
+      if (Object.keys(patch).length === 0) return;
       const next = { ...state.brand, ...patch };
-      const saved = await api.adminSaveSetting('brand', next as unknown as Record<string, unknown>);
+      // The displayed logo may be a delivery URL. Only send explicitly edited fields.
+      await api.adminSaveSetting('brand', patch as Record<string, unknown>);
       setState((prev) => ({
         ...prev,
-        brand: { ...DEFAULT_BRAND, ...((saved?.value as Partial<BrandSettings>) || next) },
+        brand: next,
       }));
       broadcastLocalSync('settings');
       await refreshCatalog();
@@ -1265,6 +1293,8 @@ export function useStore() {
     state,
     loading,
     catalogError,
+    bootstrapError,
+    bootstrapReady,
     userError,
     adminError,
     authReady,
@@ -1276,6 +1306,8 @@ export function useStore() {
     savedForLaterRows,
     syncVersion,
     refreshCatalog,
+    refreshBootstrap,
+    refreshProducts,
     refreshUserData,
     refreshAdminOverview,
     addToCart,

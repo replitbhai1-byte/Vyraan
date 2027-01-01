@@ -661,7 +661,7 @@ export const api = {
       }>(r)
     ),
 
-  bootstrap: () => apiFetch('/api/bootstrap').then((r) => parseJson<{
+  bootstrap: () => apiFetch('/api/bootstrap?compact=1').then((r) => parseJson<{
     categories: CategoryDTO[];
     brands: BrandDTO[];
     banners: BannerDTO[];

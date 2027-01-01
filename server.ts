@@ -66,6 +66,7 @@ import {
 } from './src/routes/directUpi.ts';
 import { aiShopperRouter } from './src/routes/aiShopper.ts';
 import { attachSseClient, emitSyncEvent, getCurrentSyncState, type SyncScope } from './src/lib/syncBus.ts';
+import { createBrandLogoHandler, embeddedLogoUrl } from './src/lib/brandLogoDelivery.ts';
 
 const app = express();
 const PORT = Number(process.env['PORT'] || 3000);
@@ -675,7 +676,13 @@ app.get('/api/sync/stream', (req, res) => {
   res.on('close', detach);
 });
 
-app.get('/api/bootstrap', async (_req, res) => {
+// Serve embedded brand artwork separately from the storefront bootstrap JSON.
+app.get('/media/brand-logo/:version', createBrandLogoHandler(async () => {
+  const brand = await getSetting('brand', DEFAULT_BRAND);
+  return brand.logoUrl;
+}));
+
+app.get('/api/bootstrap', async (req, res) => {
   try {
     const [catRows, brandRows, bannerRows, brandSet, homepageSet, websiteSet, flags] =
       await Promise.all([
@@ -688,13 +695,14 @@ app.get('/api/bootstrap', async (_req, res) => {
         buildIntegrationFlags(),
       ]);
 
+    const logoUrl = req.query['compact'] === '1' ? embeddedLogoUrl(brandSet.logoUrl) : null;
     res.json({
       categories: catRows,
       brands: brandRows,
       banners: bannerRows,
       coupons: [],
       settings: {
-        brand: brandSet,
+        brand: logoUrl ? { ...brandSet, logoUrl } : brandSet,
         homepage: homepageSet,
         website: websiteSet,
       },
