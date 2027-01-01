@@ -104,6 +104,8 @@ const DEFAULT_WEBSITE: WebsiteSettings = {
   supportWidgetEnabled: true,
   maintenanceMode: false,
   maintenanceMessage: '',
+  dashboardDisplayZero: false,
+  dashboardReportingStartAt: null,
 };
 
 function readJson<T>(key: string, fallback: T): T {

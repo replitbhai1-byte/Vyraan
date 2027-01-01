@@ -23,13 +23,18 @@ export function AdminPlatformFee({
     setAmount(website.platformFeeAmount);
   }, [website.platformFeeEnabled, website.platformFeeAmount]);
 
-  const collectedTotal = useMemo(
-    () =>
-      orders
-        .filter((o) => o.status !== 'Cancelled')
-        .reduce((sum, o) => sum + (o.platformFee ?? 0), 0),
-    [orders]
-  );
+  const displayZeroActive = Boolean(website.dashboardDisplayZero);
+  const rawStart = website.dashboardReportingStartAt || null;
+  const startMs = rawStart ? Date.parse(rawStart) : NaN;
+  const hasStart = Number.isFinite(startMs);
+
+  const collectedTotal = useMemo(() => {
+    if (displayZeroActive) return 0;
+    return orders
+      .filter((o) => o.status !== 'Cancelled')
+      .filter((o) => (!hasStart ? true : new Date(o.createdAt).getTime() >= startMs))
+      .reduce((sum, o) => sum + (o.platformFee ?? 0), 0);
+  }, [orders, displayZeroActive, hasStart, startMs]);
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();

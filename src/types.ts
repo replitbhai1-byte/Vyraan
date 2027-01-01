@@ -341,6 +341,8 @@ export interface WebsiteSettings {
   supportWidgetEnabled?: boolean;
   maintenanceMode?: boolean;
   maintenanceMessage?: string;
+  dashboardDisplayZero?: boolean;
+  dashboardReportingStartAt?: string | null;
 }
 
 export interface DemoSession {

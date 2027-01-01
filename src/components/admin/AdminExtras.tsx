@@ -9,6 +9,7 @@ import {
   Product,
   ReturnRequest,
   SupportTicket,
+  WebsiteSettings,
 } from '../../types';
 
 /* ==================== RETURNS & REFUNDS ADMIN ==================== */
@@ -434,12 +435,14 @@ export function AdminReports({
   products,
   categories,
   returns,
+  website,
   onNotify,
 }: {
   orders: Order[];
   products: Product[];
   categories: Category[];
   returns: ReturnRequest[];
+  website?: WebsiteSettings;
   onNotify: (msg: string) => void;
 }) {
   const [analytics, setAnalytics] = useState<{
@@ -453,10 +456,24 @@ export function AdminReports({
     lowStockCount: number;
     topSearches: { query: string; searches: number; avgResults: number }[];
     zeroResultSearches: { query: string; searches: number; avgResults: number }[];
+    displayZeroActive?: boolean;
+    reportingStartAt?: string | null;
+    historical?: {
+      revenue: number;
+      platformFees: number;
+      refundsTotal: number;
+      totalOrders: number;
+      totalCustomers: number;
+    };
   } | null>(null);
   const [auditLogs, setAuditLogs] = useState<
     { id: number; adminUid: string; action: string; entityType: string; entityId: string; createdAt: string }[]
   >([]);
+
+  const displayZeroActive = Boolean(website?.dashboardDisplayZero ?? analytics?.displayZeroActive);
+  const reportingStartAt = website?.dashboardReportingStartAt ?? analytics?.reportingStartAt ?? null;
+  const reportingStartMs = reportingStartAt ? Date.parse(reportingStartAt) : NaN;
+  const hasReportingStart = Number.isFinite(reportingStartMs);
 
   useEffect(() => {
     void api
@@ -467,20 +484,28 @@ export function AdminReports({
       .adminAuditLogs()
       .then((res) => setAuditLogs(res.logs.slice(0, 20)))
       .catch(() => {});
-  }, []);
+  }, [orders.length, returns.length, website?.dashboardDisplayZero, website?.dashboardReportingStartAt]);
 
-  const validOrders = useMemo(() => orders.filter((o) => o.status !== 'Cancelled'), [orders]);
+  const validOrders = useMemo(() => {
+    if (displayZeroActive) return [];
+    const base = orders.filter((o) => o.status !== 'Cancelled');
+    if (!hasReportingStart) return base;
+    return base.filter((o) => new Date(o.createdAt).getTime() >= reportingStartMs);
+  }, [orders, displayZeroActive, hasReportingStart, reportingStartMs]);
+
   const fallbackRevenue = useMemo(
     () => validOrders.reduce((s, o) => s + o.total, 0),
     [validOrders]
   );
-  const totalRevenue = analytics?.revenue ?? fallbackRevenue;
-  const avgOrder =
-    analytics?.avgOrderValue ??
-    (validOrders.length > 0 ? Math.round(fallbackRevenue / validOrders.length) : 0);
-  const refundedTotal =
-    analytics?.refundsTotal ??
-    returns.filter((r) => r.status === 'Refunded').reduce((s, r) => s + r.amount, 0);
+  const totalRevenue = displayZeroActive ? 0 : (analytics?.revenue ?? fallbackRevenue);
+  const avgOrder = displayZeroActive
+    ? 0
+    : (analytics?.avgOrderValue ??
+      (validOrders.length > 0 ? Math.round(fallbackRevenue / validOrders.length) : 0));
+  const refundedTotal = displayZeroActive
+    ? 0
+    : (analytics?.refundsTotal ??
+      returns.filter((r) => r.status === 'Refunded').reduce((s, r) => s + r.amount, 0));
 
   const catBreakdown = useMemo(() => {
     const map = new Map<string, number>();
@@ -523,11 +548,28 @@ export function AdminReports({
         </button>
       </div>
 
+      {(displayZeroActive || hasReportingStart) && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10 px-4 py-3 text-xs text-amber-950 dark:text-amber-100">
+          <strong>
+            {displayZeroActive
+              ? 'Display Zero Mode Active'
+              : `Reporting from ${new Date(reportingStartMs).toLocaleDateString()}`}
+          </strong>
+          {analytics?.historical ? (
+            <span className="ml-1.5 opacity-85">
+              — Historical records preserved untouched ({analytics.historical.totalOrders} orders, {formatINR(analytics.historical.revenue)} revenue).
+            </span>
+          ) : (
+            <span className="ml-1.5 opacity-85">— Historical records preserved untouched.</span>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: 'Net Revenue', val: formatINR(totalRevenue) },
           { label: 'Avg. Order Value', val: formatINR(avgOrder) },
-          { label: 'Platform Fees', val: formatINR(analytics?.platformFees ?? 0) },
+          { label: 'Platform Fees', val: formatINR(displayZeroActive ? 0 : (analytics?.platformFees ?? 0)) },
           { label: 'Refunds Completed', val: formatINR(refundedTotal) },
         ].map((k) => (
           <div

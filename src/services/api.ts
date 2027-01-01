@@ -1093,6 +1093,15 @@ export const api = {
         lowStockCount: number;
         topSearches: { query: string; searches: number; avgResults: number }[];
         zeroResultSearches: { query: string; searches: number; avgResults: number }[];
+        displayZeroActive?: boolean;
+        reportingStartAt?: string | null;
+        historical?: {
+          revenue: number;
+          platformFees: number;
+          refundsTotal: number;
+          totalOrders: number;
+          totalCustomers: number;
+        };
       }>(r)
     ),
   adminAuditLogs: () =>

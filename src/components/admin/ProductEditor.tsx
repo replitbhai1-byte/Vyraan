@@ -22,6 +22,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { formatINR } from '../../data/seed';
 import {
   api,
@@ -98,6 +99,7 @@ export function ProductEditor({
   allProducts,
   onCancel,
   onSaved,
+  onOpenCategories,
   onNotify,
 }: {
   productId: string | null;
@@ -106,12 +108,14 @@ export function ProductEditor({
   allProducts: Product[];
   onCancel: () => void;
   onSaved: (saved: AdminProductFullDTO) => void;
+  onOpenCategories?: () => void;
   onNotify: (msg: string, tone?: 'success' | 'info' | 'error') => void;
 }) {
   const isEdit = Boolean(productId);
   const [tab, setTab] = useState<EditorTab>('basic');
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Core product state
   const [name, setName] = useState('');
@@ -312,35 +316,41 @@ export function ProductEditor({
   };
 
   const handleSubmit = async (overrideStatus?: 'Published' | 'Draft' | 'Scheduled' | 'Archived') => {
+    setFormError(null);
     const finalStatus = overrideStatus || status;
+    const fail = (msg: string, targetTab: EditorTab) => {
+      setTab(targetTab);
+      setFormError(msg);
+      onNotify(msg, 'error');
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
     if (name.trim().length < 2) {
-      setTab('basic');
-      onNotify('Product Name is required (at least 2 characters).', 'error');
+      fail('Product Name is required (at least 2 characters).', 'basic');
       return;
     }
     if (sku.trim().length < 2) {
-      setTab('basic');
-      onNotify('SKU is required.', 'error');
+      fail('SKU is required (at least 2 characters).', 'basic');
       return;
     }
     if (!categoryId) {
-      setTab('basic');
-      onNotify('Select a product category.', 'error');
+      fail(
+        categories.length === 0
+          ? 'No categories exist yet. Create a category in Categories & Brands before publishing.'
+          : 'Select a product category before publishing.',
+        'basic'
+      );
       return;
     }
     if (mrp <= 0 || price <= 0) {
-      setTab('pricing');
-      onNotify('MRP and Selling Price must be greater than ₹0.', 'error');
+      fail('MRP and Selling Price must be greater than ₹0.', 'pricing');
       return;
     }
     if (price > mrp) {
-      setTab('pricing');
-      onNotify('Selling Price cannot exceed MRP.', 'error');
+      fail('Selling Price cannot exceed MRP.', 'pricing');
       return;
     }
     if (stock < 0) {
-      setTab('inventory');
-      onNotify('Stock quantity cannot be negative.', 'error');
+      fail('Stock quantity cannot be negative.', 'inventory');
       return;
     }
 
@@ -423,14 +433,20 @@ export function ProductEditor({
     setSaving(true);
     try {
       const saved = await api.adminCatalogSaveProduct(payload, isEdit, productId || undefined);
+      setStatus(saved.product.status);
+      setFormError(null);
       onNotify(
         isEdit
-          ? `Saved "${saved.product.name}" (${saved.images.length} images, ${saved.variantRecords.length} variants).`
-          : `Created "${saved.product.name}" as ${saved.product.status}!`
+          ? `Saved "${saved.product.name}" (${saved.product.status}) — ${saved.images.length} images, ${saved.variantRecords.length} variants.`
+          : `Created "${saved.product.name}" as ${saved.product.status}!`,
+        'success'
       );
       onSaved(saved);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to save product.', 'error');
+      const message = err instanceof Error ? err.message : 'Failed to save product.';
+      setFormError(message);
+      onNotify(message, 'error');
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
     }
@@ -507,6 +523,29 @@ export function ProductEditor({
           </button>
         </div>
       </div>
+
+      {/* Inline error & missing-category banners */}
+      {categories.length === 0 && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+          <span>
+            <strong>Category Required:</strong> Create at least one category before publishing a product.
+          </span>
+          {onOpenCategories && (
+            <button
+              type="button"
+              onClick={onOpenCategories}
+              className="rounded-lg bg-amber-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-950"
+            >
+              Open Categories &amp; Brands
+            </button>
+          )}
+        </div>
+      )}
+      {formError && (
+        <div role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+          {formError}
+        </div>
+      )}
 
       {/* Horizontal Tab Bar */}
       <div className="overflow-x-auto rounded-2xl border border-[#E6ECF5] bg-white p-1.5">
@@ -1627,56 +1666,60 @@ export function ProductEditor({
         )}
       </div>
 
-      {/* Sticky Bottom Save Footer (positioned above mobile admin quick nav) */}
-      <div className="fixed bottom-[calc(4.1rem+env(safe-area-inset-bottom))] lg:bottom-0 left-0 right-0 z-50 border-t border-[#E6ECF5] bg-white/95 backdrop-blur px-3 sm:px-8 py-3 shadow-[0_-8px_30px_rgba(16,24,40,0.10)]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onCancel}
-            className="rounded-full border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-bold text-[#344054] hover:bg-[#F8FAFC]"
-          >
-            Cancel
-          </button>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSubmit('Draft')}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#D0D5DD] bg-[#F8FAFC] px-4 py-2 text-xs font-bold text-[#101828] hover:bg-slate-200/70 disabled:opacity-60"
-            >
-              <Save className="h-3.5 w-3.5" /> Save Draft
-            </button>
-            {isEdit && status !== 'Published' && (
+      {/* Sticky Bottom Save Footer (portaled to document.body so ancestor transforms never trap fixed positioning) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed bottom-[calc(4.1rem+env(safe-area-inset-bottom))] lg:bottom-0 left-0 right-0 z-50 border-t border-[#E6ECF5] bg-white/95 backdrop-blur px-3 sm:px-8 py-3 shadow-[0_-8px_30px_rgba(16,24,40,0.10)]">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => void handleSubmit(status)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#2563FF]/40 bg-[#EFF6FF] px-4 py-2 text-xs font-bold text-[#2563FF] hover:bg-[#DBEAFE] disabled:opacity-60"
+                onClick={onCancel}
+                className="rounded-full border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-bold text-[#344054] hover:bg-[#F8FAFC]"
               >
-                Save Changes
+                Cancel
               </button>
-            )}
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSubmit('Published')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 disabled:opacity-60"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Publishing...
-                </>
-              ) : (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  {isEdit && status === 'Published' ? 'Save & Keep Live' : 'Publish Product'}
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSubmit('Draft')}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#D0D5DD] bg-[#F8FAFC] px-4 py-2 text-xs font-bold text-[#101828] hover:bg-slate-200/70 disabled:opacity-60"
+                >
+                  <Save className="h-3.5 w-3.5" /> Save Draft
+                </button>
+                {isEdit && status !== 'Published' && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSubmit(status)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#2563FF]/40 bg-[#EFF6FF] px-4 py-2 text-xs font-bold text-[#2563FF] hover:bg-[#DBEAFE] disabled:opacity-60"
+                  >
+                    Save Changes
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSubmit('Published')}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Publishing...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      {isEdit && status === 'Published' ? 'Save & Keep Live' : 'Publish Product'}
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

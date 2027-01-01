@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { formatINR } from '../../data/seed';
 import { useCountUp } from '../../hooks/useMotion';
-import { AdminSection, Category, Customer, Order, Product } from '../../types';
+import { AdminSection, Category, Customer, Order, Product, WebsiteSettings } from '../../types';
 import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import { ProductArtwork } from '../ui/ProductArtwork';
 
@@ -12,6 +12,8 @@ interface AdminOverviewProps {
   orders: Order[];
   customers: Customer[];
   categories: Category[];
+  website?: WebsiteSettings;
+  onUpdateWebsite?: (patch: Partial<WebsiteSettings>) => void | Promise<void>;
   onNavigateSection: (section: AdminSection) => void;
 }
 
@@ -22,17 +24,31 @@ export function AdminOverview({
   orders,
   customers,
   categories,
+  website,
+  onUpdateWebsite,
   onNavigateSection,
 }: AdminOverviewProps) {
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
+  const [savingMode, setSavingMode] = useState(false);
+
+  const displayZeroActive = Boolean(website?.dashboardDisplayZero);
+  const rawReportingStart = website?.dashboardReportingStartAt || null;
+  const reportingStartMs = rawReportingStart ? Date.parse(rawReportingStart) : NaN;
+  const hasReportingStart = Number.isFinite(reportingStartMs);
+
+  const scopedOrders = useMemo(() => {
+    if (displayZeroActive) return [];
+    if (!hasReportingStart) return orders;
+    return orders.filter((o) => new Date(o.createdAt).getTime() >= reportingStartMs);
+  }, [orders, displayZeroActive, hasReportingStart, reportingStartMs]);
 
   const totalSales = useMemo(
-    () => orders.filter((o) => o.status !== 'Cancelled').reduce((sum, o) => sum + o.total, 0),
-    [orders]
+    () => scopedOrders.filter((o) => o.status !== 'Cancelled').reduce((sum, o) => sum + o.total, 0),
+    [scopedOrders]
   );
   const pendingOrders = useMemo(
-    () => orders.filter((o) => o.status === 'Pending' || o.status === 'Processing').length,
-    [orders]
+    () => scopedOrders.filter((o) => o.status === 'Pending' || o.status === 'Processing').length,
+    [scopedOrders]
   );
   const lowStockCount = useMemo(
     () => products.filter((p) => p.stock <= 10).length,
@@ -40,21 +56,25 @@ export function AdminOverview({
   );
   const platformFeesCollected = useMemo(
     () =>
-      orders
+      scopedOrders
         .filter((o) => o.status !== 'Cancelled')
         .reduce((sum, o) => sum + (o.platformFee ?? 0), 0),
-    [orders]
+    [scopedOrders]
   );
 
-  const animSales = useCountUp(totalSales, 850);
-  const animOrders = useCountUp(orders.length, 650);
-  const animProducts = useCountUp(products.length, 650);
-  const animCustomers = useCountUp(customers.length, 650);
-  const animFees = useCountUp(platformFeesCollected, 650);
+  const shownOrdersCount = displayZeroActive ? 0 : scopedOrders.length;
+  const shownCustomersCount = displayZeroActive ? 0 : customers.length;
+  const shownProductsCount = displayZeroActive ? 0 : products.length;
+
+  const animSales = useCountUp(totalSales, 650);
+  const animOrders = useCountUp(shownOrdersCount, 550);
+  const animProducts = useCountUp(shownProductsCount, 550);
+  const animCustomers = useCountUp(shownCustomersCount, 550);
+  const animFees = useCountUp(platformFeesCollected, 550);
 
   const categoryStats = useMemo(() => {
     const totals = new Map<string, number>();
-    orders
+    scopedOrders
       .filter((o) => o.status !== 'Cancelled')
       .forEach((ord) => {
         ord.items.forEach((item) => {
@@ -73,10 +93,10 @@ export function AdminOverview({
     }));
     const sum = Math.max(1, rows.reduce((s, r) => s + r.value, 0));
     return rows.map((r) => ({ ...r, share: Math.round((r.value / sum) * 100) }));
-  }, [orders, products, categories]);
+  }, [scopedOrders, products, categories]);
 
   const orderBars = useMemo(() => {
-    const slice = [...orders].slice(0, 6).reverse();
+    const slice = [...scopedOrders].slice(0, 6).reverse();
     const max = Math.max(1, ...slice.map((o) => o.total));
     return slice.map((o) => ({
       id: o.id.replace('VYR-', '#'),
@@ -84,11 +104,12 @@ export function AdminOverview({
       value: o.total,
       heightPct: Math.max(14, Math.round((o.total / max) * 100)),
     }));
-  }, [orders]);
+  }, [scopedOrders]);
 
   const bestSellers = useMemo(() => {
+    if (displayZeroActive) return [];
     const units = new Map<string, { qty: number; revenue: number }>();
-    orders
+    scopedOrders
       .filter((o) => o.status !== 'Cancelled')
       .forEach((ord) => {
         ord.items.forEach((item) => {
@@ -108,7 +129,7 @@ export function AdminOverview({
       }))
       .sort((a, b) => b.revenue - a.revenue || Number(b.product.bestSeller) - Number(a.product.bestSeller))
       .slice(0, 5);
-  }, [orders, products]);
+  }, [scopedOrders, products, displayZeroActive]);
 
   const radius = 52;
   const circumference = 2 * Math.PI * radius;
@@ -134,13 +155,46 @@ export function AdminOverview({
         </button>
       </div>
 
+      {/* Explicit non-destructive reporting mode indicator */}
+      {(displayZeroActive || hasReportingStart) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10 px-4 py-3 text-xs text-amber-950 dark:text-amber-100">
+          <div>
+            <strong>
+              {displayZeroActive
+                ? 'Display Zero Mode Active'
+                : `Reporting from ${new Date(reportingStartMs).toLocaleDateString()}`}
+            </strong>
+            <span className="ml-1.5 opacity-85">
+              — Historical orders ({orders.length}), customers ({customers.length}), products ({products.length}), and payments are fully preserved in PostgreSQL.
+            </span>
+          </div>
+          {onUpdateWebsite && (
+            <button
+              type="button"
+              disabled={savingMode}
+              onClick={async () => {
+                setSavingMode(true);
+                try {
+                  await onUpdateWebsite({ dashboardDisplayZero: false, dashboardReportingStartAt: null });
+                } finally {
+                  setSavingMode(false);
+                }
+              }}
+              className="rounded-lg bg-amber-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-950 disabled:opacity-60"
+            >
+              {savingMode ? 'Updating...' : 'Show Full Live Totals'}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* KPI Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {[
           { label: 'Total Revenue', value: formatINR(animSales), note: 'Excludes cancelled orders' },
           { label: 'Platform Fees', value: formatINR(animFees), note: 'Fixed ₹10/order default', action: 'platform-fee' as AdminSection },
           { label: 'Total Orders', value: String(animOrders), note: `${pendingOrders} pending or processing` },
-          { label: 'Total Products', value: String(animProducts), note: `${lowStockCount} low stock (≤10 units)`, action: 'inventory' as AdminSection },
+          { label: 'Total Products', value: String(animProducts), note: displayZeroActive ? 'Display zero active' : `${lowStockCount} low stock (≤10 units)`, action: 'inventory' as AdminSection },
           { label: 'Customers', value: String(animCustomers), note: 'Registered customer accounts' },
         ].map((kpi, idx) => (
           <motion.div
@@ -305,7 +359,7 @@ export function AdminOverview({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E6ECF5] dark:divide-slate-800">
-                {orders.slice(0, 5).map((ord) => (
+                {scopedOrders.slice(0, 5).map((ord) => (
                   <tr
                     key={ord.id}
                     className="transition-colors hover:bg-[#F5F8FC] dark:hover:bg-slate-800/40"

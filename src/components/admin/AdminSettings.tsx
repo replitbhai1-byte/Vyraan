@@ -888,6 +888,55 @@ export function AdminWebsiteSettings({
           )}
         </div>
 
+        {/* Non-Destructive Dashboard Reporting Configuration */}
+        <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/40 dark:bg-amber-500/5 p-5 sm:p-6 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-[#101828] dark:text-zinc-100">
+              Super Admin Dashboard Display &amp; Reporting (Non-Destructive)
+            </h2>
+            <p className="mt-1 text-[11px] leading-relaxed text-[#667085] dark:text-zinc-400">
+              Control what appears on your Dashboard Overview, Reports, and Platform Fee summary cards{' '}
+              <strong>without deleting any orders, payments, products, customers, or inventory</strong>.
+            </p>
+          </div>
+          <label className="flex cursor-pointer items-center justify-between rounded-lg border border-amber-200/80 dark:border-amber-500/30 bg-white dark:bg-zinc-900 px-4 py-3 font-medium text-[#101828] dark:text-zinc-100">
+            <span>Display all Dashboard KPIs &amp; financial totals as 0</span>
+            <input
+              type="checkbox"
+              checked={Boolean(form.dashboardDisplayZero)}
+              onChange={(e) => setForm({ ...form, dashboardDisplayZero: e.target.checked })}
+              className="h-4 w-4 accent-amber-600"
+            />
+          </label>
+          <div>
+            <label className="block font-medium text-[#667085] dark:text-zinc-400">
+              Fresh Reporting Start Date (optional — ignores earlier orders on dashboard only)
+            </label>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                value={form.dashboardReportingStartAt ? String(form.dashboardReportingStartAt).slice(0, 10) : ''}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    dashboardReportingStartAt: e.target.value ? `${e.target.value}T00:00:00.000Z` : null,
+                  })
+                }
+                className="h-10 rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 text-[#101828] dark:text-zinc-100"
+              />
+              {form.dashboardReportingStartAt && (
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, dashboardReportingStartAt: null })}
+                  className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-[11px] font-semibold text-[#667085] hover:text-[#101828]"
+                >
+                  Clear Date
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
         <div className="pt-1">
           <button
             type="submit"

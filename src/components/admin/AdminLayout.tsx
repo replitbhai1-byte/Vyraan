@@ -120,7 +120,7 @@ interface AdminLayoutProps {
   onResetDemoData: () => void;
   onRefreshCatalog?: () => void;
   syncVersion?: number;
-  onNotify: (msg: string) => void;
+  onNotify: (msg: string, tone?: 'success' | 'info' | 'error') => void;
 }
 
 const SIDEBAR_ITEMS: { id: AdminSection; label: string; icon: ComponentType<{ className?: string }> }[] = [
@@ -533,6 +533,8 @@ export function AdminLayout(props: AdminLayoutProps) {
               orders={props.orders}
               customers={props.customers}
               categories={props.categories}
+              website={props.website}
+              onUpdateWebsite={props.onUpdateWebsite}
               onNavigateSection={props.onSectionChange}
             />
           )}
@@ -549,6 +551,7 @@ export function AdminLayout(props: AdminLayoutProps) {
               onUpsert={props.onUpsertProduct}
               onDelete={props.onDeleteProduct}
               onRefresh={props.onRefreshCatalog}
+              onOpenCategories={() => props.onSectionChange('categories')}
               syncVersion={props.syncVersion}
               onNotify={props.onNotify}
             />
@@ -618,6 +621,7 @@ export function AdminLayout(props: AdminLayoutProps) {
               products={props.products}
               categories={props.categories}
               returns={props.returns}
+              website={props.website}
               onNotify={props.onNotify}
             />
           )}

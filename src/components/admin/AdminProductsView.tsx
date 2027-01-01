@@ -41,6 +41,7 @@ export function AdminProducts({
   onUpsert: _onUpsert,
   onDelete,
   onRefresh,
+  onOpenCategories,
   onNotify,
   syncVersion,
 }: {
@@ -49,7 +50,8 @@ export function AdminProducts({
   onUpsert: (product: Product) => void | Promise<void>;
   onDelete: (id: string) => void | Promise<void>;
   onRefresh?: () => void;
-  onNotify: (msg: string) => void;
+  onOpenCategories?: () => void;
+  onNotify: (msg: string, tone?: 'success' | 'info' | 'error') => void;
   syncVersion?: number;
 }) {
   const [rows, setRows] = useState<AdminCatalogProductDTO[]>([]);
@@ -298,6 +300,7 @@ export function AdminProducts({
         categories={categories}
         brands={brands}
         allProducts={products}
+        onOpenCategories={onOpenCategories}
         onCancel={() => {
           setEditorOpen(false);
           setEditorProductId(null);
@@ -308,7 +311,7 @@ export function AdminProducts({
           onRefresh?.();
           void loadCatalog();
         }}
-        onNotify={(msg) => onNotify(msg)}
+        onNotify={(msg, tone) => onNotify(msg, tone)}
       />
     );
   }
@@ -1048,7 +1051,20 @@ export function AdminProducts({
                 <p className="text-[#667085]">Views tracked: {previewProduct.views}</p>
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              {previewProduct.status !== 'Published' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const target = previewProduct;
+                    setPreviewProduct(null);
+                    await handleQuickArchiveToggle(target);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Publish Now
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

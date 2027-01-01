@@ -1160,6 +1160,7 @@ adminCatalogRouter.post('/products', async (req: AuthRequest, res) => {
       data: parsed.data,
       adminUser: req.dbUser!,
     });
+    emitSyncEvent('catalog', 'created', result.product.id);
     res.status(201).json(result);
   } catch (err) {
     if (err instanceof SafeUrlError) {
@@ -1184,6 +1185,7 @@ adminCatalogRouter.put('/products/:id', async (req: AuthRequest, res) => {
       data: parsed.data,
       adminUser: req.dbUser!,
     });
+    emitSyncEvent('catalog', 'updated', result.product.id);
     res.json(result);
   } catch (err) {
     if (err instanceof SafeUrlError) {
@@ -1223,6 +1225,7 @@ adminCatalogRouter.post('/products/bulk', async (req: AuthRequest, res) => {
         .where(inArray(products.id, productIds))
         .returning({ id: products.id });
       affected = updated.length;
+      if (affected > 0) emitSyncEvent('catalog', 'updated', 'bulk');
     } else if (action === 'set_category') {
       if (!categoryId) {
         res.status(400).json({ error: 'Select a target category.' });

@@ -579,6 +579,8 @@ const DEFAULT_WEBSITE = {
   supportWidgetEnabled: true,
   maintenanceMode: false,
   maintenanceMessage: '',
+  dashboardDisplayZero: false,
+  dashboardReportingStartAt: null,
 };
 
 function mapProduct(
@@ -4536,7 +4538,26 @@ app.put('/api/admin/settings/:key', requireAdmin, async (req: AuthRequest, res) 
       return;
     }
     const existing = await getSetting(key, {});
-    const merged = { ...existing, ...(req.body || {}) };
+    const incoming = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const merged: Record<string, unknown> = { ...existing, ...incoming };
+    if (key === 'website') {
+      if ('dashboardDisplayZero' in incoming) {
+        merged.dashboardDisplayZero = Boolean(incoming.dashboardDisplayZero);
+      }
+      if ('dashboardReportingStartAt' in incoming) {
+        const rawStart = incoming.dashboardReportingStartAt;
+        if (rawStart === null || rawStart === '') {
+          merged.dashboardReportingStartAt = null;
+        } else {
+          const dt = new Date(String(rawStart));
+          if (Number.isNaN(dt.getTime())) {
+            res.status(400).json({ error: 'Invalid reporting start date.' });
+            return;
+          }
+          merged.dashboardReportingStartAt = dt.toISOString();
+        }
+      }
+    }
     await db
       .insert(siteSettings)
       .values({ key, value: merged, updatedAt: new Date() })
@@ -4545,6 +4566,7 @@ app.put('/api/admin/settings/:key', requireAdmin, async (req: AuthRequest, res) 
         set: { value: merged, updatedAt: new Date() },
       });
     await recordAudit(req.dbUser!.uid, 'UPDATE_SETTINGS', 'settings', key);
+    emitSyncEvent('settings', 'updated', key);
     res.json({ key, value: merged });
   } catch (err) {
     sendError(res, 500, 'Failed to update settings.', err);
@@ -4676,7 +4698,7 @@ app.get('/api/admin/audit-logs', requireAdmin, async (_req, res) => {
 
 app.get('/api/admin/analytics', requireAdmin, async (_req, res) => {
   try {
-    const [allOrders, allUsers, allSearches, allComplaints, allProds] = await Promise.all([
+    const [allOrders, allUsers, allSearches, allComplaints, allProds, websiteCfg] = await Promise.all([
       db.select().from(orders),
       db.select({ id: users.id }).from(users),
       db
@@ -4691,25 +4713,53 @@ app.get('/api/admin/analytics', requireAdmin, async (_req, res) => {
         .limit(15),
       db.select().from(complaints),
       db.select().from(products),
+      getSetting('website', DEFAULT_WEBSITE),
     ]);
 
-    const nonCancelled = allOrders.filter((o) => o.status !== 'Cancelled');
-    const revenue = nonCancelled.reduce((s, o) => s + o.total, 0);
-    const platformFees = nonCancelled.reduce((s, o) => s + o.platformFee, 0);
-    const refundsTotal = allComplaints.filter((c) => c.status === 'Refunded').reduce((s, c) => s + c.refundAmount, 0);
-    const avgOrderValue = nonCancelled.length ? Math.round(revenue / nonCancelled.length) : 0;
+    const displayZeroActive = Boolean(websiteCfg?.dashboardDisplayZero);
+    const rawStart = websiteCfg?.dashboardReportingStartAt ? String(websiteCfg.dashboardReportingStartAt) : null;
+    const startMs = rawStart ? Date.parse(rawStart) : NaN;
+    const hasValidStart = Number.isFinite(startMs);
+    const reportingStartAt = hasValidStart ? new Date(startMs).toISOString() : null;
+
+    const histNonCancelled = allOrders.filter((o) => o.status !== 'Cancelled');
+    const historical = {
+      revenue: histNonCancelled.reduce((s, o) => s + o.total, 0),
+      platformFees: histNonCancelled.reduce((s, o) => s + o.platformFee, 0),
+      refundsTotal: allComplaints.filter((c) => c.status === 'Refunded').reduce((s, c) => s + c.refundAmount, 0),
+      totalOrders: allOrders.length,
+      totalCustomers: allUsers.length,
+    };
+
+    const scopedOrders = hasValidStart
+      ? allOrders.filter((o) => new Date(o.createdAt).getTime() >= startMs)
+      : allOrders;
+    const scopedComplaints = hasValidStart
+      ? allComplaints.filter((c) => new Date(c.createdAt).getTime() >= startMs)
+      : allComplaints;
+
+    const nonCancelled = scopedOrders.filter((o) => o.status !== 'Cancelled');
+    const calcRevenue = nonCancelled.reduce((s, o) => s + o.total, 0);
+    const calcFees = nonCancelled.reduce((s, o) => s + o.platformFee, 0);
+    const calcRefunds = scopedComplaints
+      .filter((c) => c.status === 'Refunded')
+      .reduce((s, c) => s + c.refundAmount, 0);
+    const calcAov = nonCancelled.length ? Math.round(calcRevenue / nonCancelled.length) : 0;
 
     res.json({
-      revenue,
-      platformFees,
-      refundsTotal,
-      avgOrderValue,
-      totalOrders: allOrders.length,
-      cancelledOrders: allOrders.length - nonCancelled.length,
-      totalCustomers: allUsers.length,
+      revenue: displayZeroActive ? 0 : calcRevenue,
+      platformFees: displayZeroActive ? 0 : calcFees,
+      refundsTotal: displayZeroActive ? 0 : calcRefunds,
+      avgOrderValue: displayZeroActive ? 0 : calcAov,
+      totalOrders: displayZeroActive ? 0 : scopedOrders.length,
+      cancelledOrders: displayZeroActive ? 0 : scopedOrders.length - nonCancelled.length,
+      totalCustomers: displayZeroActive ? 0 : allUsers.length,
       lowStockCount: allProds.filter((p) => p.stock <= 10).length,
       topSearches: allSearches,
       zeroResultSearches: allSearches.filter((s) => s.avgResults === 0),
+      displayZeroActive,
+      reportingStartAt,
+      historical,
     });
   } catch (err) {
     sendError(res, 500, 'Failed to compute analytics.', err);
