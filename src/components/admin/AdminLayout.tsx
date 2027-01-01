@@ -570,6 +570,7 @@ export function AdminLayout(props: AdminLayoutProps) {
               shiprocketConfigured={props.integrations?.shiprocketConfigured}
               onUpdateStatus={props.onUpdateOrderStatus}
               onUpdateTracking={props.onUpdateOrderTracking}
+              onDeleteOrder={props.onDeleteOrder}
               onRefresh={props.onRefreshCatalog}
               onNotify={props.onNotify}
             />
@@ -703,6 +704,7 @@ export function AdminLayout(props: AdminLayoutProps) {
               onUpdate={props.onUpdateWebsite}
               onExportBackup={props.onExportBackup}
               onResetDemoData={props.onResetDemoData}
+              onRefresh={props.onRefreshCatalog}
               onNotify={props.onNotify}
             />
           )}

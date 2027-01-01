@@ -1,5 +1,5 @@
 import { CheckCircle2, LogOut, ReceiptIndianRupee, ShieldCheck } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { formatINR } from '../../data/seed';
 import { Order, WebsiteSettings } from '../../types';
 
@@ -17,6 +17,11 @@ export function AdminPlatformFee({
 }) {
   const [enabled, setEnabled] = useState(website.platformFeeEnabled);
   const [amount, setAmount] = useState(website.platformFeeAmount);
+
+  useEffect(() => {
+    setEnabled(website.platformFeeEnabled);
+    setAmount(website.platformFeeAmount);
+  }, [website.platformFeeEnabled, website.platformFeeAmount]);
 
   const collectedTotal = useMemo(
     () =>
@@ -135,6 +140,11 @@ export function AdminReturnPolicy({
 }) {
   const [headline, setHeadline] = useState(website.returnPolicyHeadline);
   const [summary, setSummary] = useState(website.returnPolicySummary);
+
+  useEffect(() => {
+    setHeadline(website.returnPolicyHeadline);
+    setSummary(website.returnPolicySummary);
+  }, [website.returnPolicyHeadline, website.returnPolicySummary]);
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();

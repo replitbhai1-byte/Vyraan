@@ -459,7 +459,7 @@ export function ProductEditor({
   };
 
   return (
-    <div className="pb-24 space-y-5">
+    <div className="pb-44 lg:pb-28 space-y-5">
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -479,7 +479,7 @@ export function ProductEditor({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className={`rounded-full px-3 py-1 text-[11px] font-bold ${
               status === 'Published'
@@ -496,6 +496,15 @@ export function ProductEditor({
           <span className="rounded-full border border-[#E6ECF5] bg-white px-3 py-1 text-[11px] font-semibold text-[#475569]">
             {images.length} images • {variants.length} variants
           </span>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleSubmit('Published')}
+            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+          >
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+            {isEdit && status === 'Published' ? 'Update Live' : 'Publish Product'}
+          </button>
         </div>
       </div>
 
@@ -1618,40 +1627,50 @@ export function ProductEditor({
         )}
       </div>
 
-      {/* Sticky Bottom Save Footer */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#E6ECF5] bg-white/95 backdrop-blur px-4 sm:px-8 py-3.5 shadow-[0_-8px_30px_rgba(16,24,40,0.06)]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+      {/* Sticky Bottom Save Footer (positioned above mobile admin quick nav) */}
+      <div className="fixed bottom-[calc(4.1rem+env(safe-area-inset-bottom))] lg:bottom-0 left-0 right-0 z-50 border-t border-[#E6ECF5] bg-white/95 backdrop-blur px-3 sm:px-8 py-3 shadow-[0_-8px_30px_rgba(16,24,40,0.10)]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             disabled={saving}
             onClick={onCancel}
-            className="rounded-full border border-[#D0D5DD] bg-white px-5 py-2.5 text-xs font-bold text-[#344054] hover:bg-[#F8FAFC]"
+            className="rounded-full border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-bold text-[#344054] hover:bg-[#F8FAFC]"
           >
             Cancel
           </button>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={saving}
               onClick={() => void handleSubmit('Draft')}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#D0D5DD] bg-[#F8FAFC] px-5 py-2.5 text-xs font-bold text-[#101828] hover:bg-slate-200/70 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#D0D5DD] bg-[#F8FAFC] px-4 py-2 text-xs font-bold text-[#101828] hover:bg-slate-200/70 disabled:opacity-60"
             >
-              <Save className="h-3.5 w-3.5" /> Save as Draft
+              <Save className="h-3.5 w-3.5" /> Save Draft
             </button>
+            {isEdit && status !== 'Published' && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSubmit(status)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#2563FF]/40 bg-[#EFF6FF] px-4 py-2 text-xs font-bold text-[#2563FF] hover:bg-[#DBEAFE] disabled:opacity-60"
+              >
+                Save Changes
+              </button>
+            )}
             <button
               type="button"
               disabled={saving}
-              onClick={() => void handleSubmit(status === 'Draft' ? 'Published' : status)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#2563FF] px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-[#2563FF]/25 hover:bg-[#1D4ED8] disabled:opacity-60"
+              onClick={() => void handleSubmit('Published')}
+              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 disabled:opacity-60"
             >
               {saving ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving...
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Publishing...
                 </>
               ) : (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  {isEdit ? 'Save Product Changes' : status === 'Scheduled' ? 'Schedule Product' : 'Publish Product'}
+                  {isEdit && status === 'Published' ? 'Save & Keep Live' : 'Publish Product'}
                 </>
               )}
             </button>

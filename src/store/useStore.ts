@@ -1417,7 +1417,10 @@ export function useStore() {
     deleteCategory,
     updateOrderStatus,
     updateOrderTracking,
-    deleteOrder: (_id: string) => {},
+    deleteOrder: async (id: string) => {
+      await api.adminDeleteOrder(id);
+      await syncAfterAdminMutation('orders');
+    },
     updateReturnStatus,
     addReview,
     toggleReviewStatus,

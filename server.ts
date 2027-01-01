@@ -4127,9 +4127,36 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req: AuthRequest, res) =
       category: 'order',
     });
     await recordAudit(req.dbUser!.uid, 'UPDATE_ORDER', 'order', id, parsed.data);
+    emitSyncEvent('orders', 'updated', id);
     res.json({ order: updated });
   } catch (err) {
     sendError(res, 500, 'Failed to update order.', err);
+  }
+});
+
+app.delete('/api/admin/orders/:id', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const id = String(req.params['id']).trim();
+    if (!id) {
+      res.status(400).json({ error: 'Order ID is required.' });
+      return;
+    }
+    const existing = await db.select({ id: orders.id }).from(orders).where(eq(orders.id, id));
+    if (existing.length === 0) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`DELETE FROM payment_audit_logs WHERE order_id = ${id}`);
+      await tx.execute(sql`DELETE FROM upi_transactions WHERE order_id = ${id}`);
+      await tx.delete(orderItems).where(eq(orderItems.orderId, id));
+      await tx.delete(orders).where(eq(orders.id, id));
+    });
+    await recordAudit(req.dbUser!.uid, 'DELETE_ORDER', 'order', id);
+    emitSyncEvent('orders', 'deleted', id);
+    res.json({ ok: true, id });
+  } catch (err) {
+    sendError(res, 500, 'Failed to delete order.', err);
   }
 });
 
@@ -4446,6 +4473,18 @@ app.patch('/api/admin/complaints/:id', requireAdmin, async (req: AuthRequest, re
   }
 });
 
+app.delete('/api/admin/complaints/:id', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const id = String(req.params['id']).trim();
+    await db.delete(complaints).where(eq(complaints.id, id));
+    await recordAudit(req.dbUser!.uid, 'DELETE_COMPLAINT', 'complaint', id);
+    emitSyncEvent('all', 'deleted', id);
+    res.json({ ok: true });
+  } catch (err) {
+    sendError(res, 500, 'Failed to delete complaint.', err);
+  }
+});
+
 app.patch('/api/admin/support/:id', requireAdmin, async (req: AuthRequest, res) => {
   try {
     const id = String(req.params['id']);
@@ -4460,6 +4499,18 @@ app.patch('/api/admin/support/:id', requireAdmin, async (req: AuthRequest, res) 
     res.json({ ticket: updated });
   } catch (err) {
     sendError(res, 500, 'Failed to update support ticket.', err);
+  }
+});
+
+app.delete('/api/admin/support/:id', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const id = String(req.params['id']).trim();
+    await db.delete(supportTickets).where(eq(supportTickets.id, id));
+    await recordAudit(req.dbUser!.uid, 'DELETE_TICKET', 'support', id);
+    emitSyncEvent('all', 'deleted', id);
+    res.json({ ok: true });
+  } catch (err) {
+    sendError(res, 500, 'Failed to delete support ticket.', err);
   }
 });
 
@@ -4507,6 +4558,98 @@ app.post('/api/admin/notifications/broadcast', requireAdmin, async (req: AuthReq
     res.status(201).json({ notification: created });
   } catch (err) {
     sendError(res, 500, 'Failed to broadcast notification.', err);
+  }
+});
+
+app.post('/api/admin/notifications/clear', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    await db.delete(notifications);
+    await recordAudit(req.dbUser!.uid, 'CLEAR_NOTIFICATIONS', 'notification', 'all');
+    res.json({ ok: true });
+  } catch (err) {
+    sendError(res, 500, 'Failed to clear notifications.', err);
+  }
+});
+
+// Super Admin confirmation-gated Clean Slate tool (preserves users, real UPI settings, brand & website settings)
+app.post('/api/admin/clean-slate', requireAdmin, async (req: AuthRequest, res) => {
+  try {
+    const schema = z.object({
+      confirm: z.literal('RESET'),
+      orders: z.boolean().optional().default(true),
+      banners: z.boolean().optional().default(true),
+      suppliers: z.boolean().optional().default(true),
+      support: z.boolean().optional().default(true),
+      notificationsAndLogs: z.boolean().optional().default(true),
+      imports: z.boolean().optional().default(true),
+      catalog: z.boolean().optional().default(false),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Type RESET to confirm clean slate operation.' });
+      return;
+    }
+    const opts = parsed.data;
+    const summary: Record<string, boolean> = {};
+    await db.transaction(async (tx) => {
+      if (opts.orders) {
+        await tx.execute(sql`DELETE FROM payment_audit_logs`);
+        await tx.execute(sql`DELETE FROM upi_transactions`);
+        await tx.delete(orderItems);
+        await tx.delete(orders);
+        await tx.execute(sql`DELETE FROM reward_transactions`);
+        summary.orders = true;
+      }
+      if (opts.banners) {
+        await tx.delete(banners);
+        summary.banners = true;
+      }
+      if (opts.suppliers) {
+        await tx.delete(suppliers);
+        summary.suppliers = true;
+      }
+      if (opts.support) {
+        await tx.delete(complaints);
+        await tx.delete(supportTickets);
+        summary.support = true;
+      }
+      if (opts.notificationsAndLogs) {
+        await tx.delete(notifications);
+        await tx.delete(searchLogs);
+        await tx.delete(siteSettings).where(eq(siteSettings.key, 'product_stats_v1'));
+        summary.notificationsAndLogs = true;
+      }
+      if (opts.imports) {
+        await tx.execute(sql`DELETE FROM product_import_errors`);
+        await tx.execute(sql`DELETE FROM product_import_history`);
+        await tx.execute(sql`DELETE FROM product_import_images`);
+        await tx.execute(sql`DELETE FROM product_import_approvals`);
+        await tx.execute(sql`DELETE FROM imported_product_data`);
+        await tx.execute(sql`DELETE FROM product_imports`);
+        summary.imports = true;
+      }
+      if (opts.catalog) {
+        await tx.execute(sql`DELETE FROM product_categories`);
+        await tx.execute(sql`DELETE FROM product_images`);
+        await tx.execute(sql`DELETE FROM product_specifications`);
+        await tx.execute(sql`DELETE FROM product_variants`);
+        await tx.delete(productQuestions);
+        await tx.delete(reviews);
+        await tx.delete(stockMovements);
+        await tx.execute(sql`DELETE FROM inventory`);
+        await tx.delete(cartItems);
+        await tx.delete(wishlistItems);
+        await tx.delete(products);
+        await tx.delete(categories);
+        await tx.delete(brands);
+        summary.catalog = true;
+      }
+    });
+    await recordAudit(req.dbUser!.uid, 'CLEAN_SLATE_RESET', 'system', 'clean-slate', summary);
+    emitSyncEvent('all', 'reset', 'clean-slate');
+    res.json({ ok: true, cleared: summary });
+  } catch (err) {
+    sendError(res, 500, 'Clean slate reset failed.', err);
   }
 });
 

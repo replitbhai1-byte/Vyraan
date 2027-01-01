@@ -1,5 +1,6 @@
 import {
   Archive,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -258,9 +259,13 @@ export function AdminProducts({
 
   const handleQuickArchiveToggle = async (p: AdminCatalogProductDTO) => {
     try {
-      const nextAction = p.status === 'Archived' ? 'publish' : 'archive';
+      const nextAction = p.status !== 'Published' ? 'publish' : 'archive';
       await api.adminCatalogBulkAction({ productIds: [p.id], action: nextAction });
-      onNotify(nextAction === 'archive' ? `Archived "${p.name}".` : `Published "${p.name}".`);
+      onNotify(
+        nextAction === 'archive'
+          ? `Archived "${p.name}".`
+          : `Published "${p.name}" live to storefront!`
+      );
       await loadCatalog();
       onRefresh?.();
     } catch (err) {
@@ -918,14 +923,25 @@ export function AdminProducts({
                         >
                           <Copy className="h-3.5 w-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleQuickArchiveToggle(p)}
-                          title={p.status === 'Archived' ? 'Publish' : 'Archive'}
-                          className="rounded-lg p-1.5 text-[#475569] hover:bg-[#F2F4F7]"
-                        >
-                          <Archive className="h-3.5 w-3.5" />
-                        </button>
+                        {p.status !== 'Published' ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleQuickArchiveToggle(p)}
+                            title="Publish product live"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Publish
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void handleQuickArchiveToggle(p)}
+                            title="Archive / Unpublish"
+                            className="rounded-lg p-1.5 text-[#475569] hover:bg-[#F2F4F7]"
+                          >
+                            <Archive className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(p)}

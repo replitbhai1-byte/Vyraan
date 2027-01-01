@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, Download, Plus, RotateCcw, ShieldCheck, Trash2, Upl
 import { FormEvent, useEffect, useState } from 'react';
 import { FASHION_IMAGES } from '../../data/fashion';
 import { ASSETS } from '../../data/seed';
-import { type IntegrationFlags } from '../../services/api';
+import { api, type IntegrationFlags } from '../../services/api';
 import {
   Banner,
   BrandSettings,
@@ -646,6 +646,7 @@ export function AdminWebsiteSettings({
   onUpdate,
   onExportBackup,
   onResetDemoData,
+  onRefresh,
   onNotify,
 }: {
   website: WebsiteSettings;
@@ -653,11 +654,24 @@ export function AdminWebsiteSettings({
   onUpdate: (patch: Partial<WebsiteSettings>) => void | Promise<void>;
   onExportBackup: () => void;
   onResetDemoData: () => void;
+  onRefresh?: () => void;
   onNotify: (msg: string) => void;
 }) {
   const [form, setForm] = useState<WebsiteSettings>(website);
   const [saving, setSaving] = useState(false);
   const [confirmRefresh, setConfirmRefresh] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetScopes, setResetScopes] = useState({
+    orders: true,
+    banners: true,
+    suppliers: true,
+    support: true,
+    notificationsAndLogs: true,
+    imports: true,
+    catalog: false,
+  });
 
   useEffect(() => {
     setForm(website);
@@ -967,6 +981,106 @@ export function AdminWebsiteSettings({
           </button>
         </div>
       </div>
+
+      {/* Clean Slate / Reset Test Data */}
+      <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/40 dark:bg-rose-500/5 p-6 space-y-4">
+        <div>
+          <h2 className="text-sm font-semibold text-rose-900 dark:text-rose-200">
+            Real Store Clean Slate (Reset Test Data to 0)
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-rose-800/80 dark:text-rose-300/80">
+            Clear old test orders, demo banners, fake suppliers, support tickets, notifications, or import history.
+            Your <strong>Super Admin account, customer accounts, Direct UPI settings, Brand settings, and Website settings</strong> are always preserved.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs text-[#101828] dark:text-zinc-200">
+          {[
+            ['orders', 'Orders, Order Items & Test UPI Logs'],
+            ['banners', 'Homepage Banners'],
+            ['suppliers', 'Suppliers List'],
+            ['support', 'Support Tickets & Complaints'],
+            ['notificationsAndLogs', 'Notifications, Search Logs & Stale Stats'],
+            ['imports', 'Product Import History & Errors'],
+            ['catalog', 'Products, Categories, Brands & Reviews (CAUTION)'],
+          ].map(([key, label]) => (
+            <label key={key} className="flex cursor-pointer items-center gap-2 rounded-lg border border-rose-200/70 dark:border-rose-500/20 bg-white dark:bg-zinc-900 px-3 py-2">
+              <input
+                type="checkbox"
+                checked={resetScopes[key as keyof typeof resetScopes]}
+                onChange={(e) =>
+                  setResetScopes((prev) => ({ ...prev, [key]: e.target.checked }))
+                }
+                className="h-3.5 w-3.5 accent-rose-600"
+              />
+              <span className={key === 'catalog' ? 'font-semibold text-rose-700 dark:text-rose-300' : ''}>
+                {label}
+              </span>
+            </label>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setResetConfirmText('');
+            setResetOpen(true);
+          }}
+          className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
+        >
+          <Trash2 className="h-3.5 w-3.5" /> Clean Selected Data
+        </button>
+      </div>
+
+      {resetOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-rose-700 dark:text-rose-300">
+              Confirm Clean Slate Reset
+            </h3>
+            <p className="text-xs text-[#667085] dark:text-zinc-400">
+              Type <strong className="font-mono text-[#101828] dark:text-white">RESET</strong> to permanently delete the selected items from PostgreSQL.
+              Accounts, Direct UPI ID, Brand, and Website settings will NOT be touched.
+            </p>
+            <input
+              autoFocus
+              value={resetConfirmText}
+              onChange={(e) => setResetConfirmText(e.target.value)}
+              placeholder="Type RESET"
+              className="h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 px-3 font-mono text-sm text-[#101828] dark:text-white"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={resetBusy}
+                onClick={() => setResetOpen(false)}
+                className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 px-4 py-2 text-xs font-semibold text-[#101828] dark:text-zinc-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={resetBusy || resetConfirmText.trim() !== 'RESET'}
+                onClick={async () => {
+                  setResetBusy(true);
+                  try {
+                    await api.adminCleanSlate({ confirm: 'RESET', ...resetScopes });
+                    setResetOpen(false);
+                    setResetConfirmText('');
+                    onRefresh?.();
+                    onNotify('Selected data cleared cleanly in PostgreSQL.');
+                  } catch (err) {
+                    onNotify(err instanceof Error ? err.message : 'Clean slate reset failed.');
+                  } finally {
+                    setResetBusy(false);
+                  }
+                }}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-40"
+              >
+                {resetBusy ? 'Clearing...' : 'Confirm & Clear'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmModal
         open={confirmRefresh}

@@ -50,6 +50,7 @@ export function AdminOrders({
   shiprocketConfigured,
   onUpdateStatus,
   onUpdateTracking,
+  onDeleteOrder,
   onRefresh,
   onNotify,
 }: {
@@ -60,6 +61,7 @@ export function AdminOrders({
     orderId: string,
     patch: { trackingId?: string; courier?: string }
   ) => void;
+  onDeleteOrder?: (orderId: string) => void | Promise<void>;
   onRefresh?: () => void;
   onNotify: (msg: string) => void;
 }) {
@@ -71,6 +73,8 @@ export function AdminOrders({
   const [savingPatch, setSavingPatch] = useState(false);
   const [dispatchingId, setDispatchingId] = useState<string | null>(null);
   const [dispatchError, setDispatchError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState(false);
 
   const now = new Date();
   const todayKey = toLocalDateKey(now);
@@ -392,17 +396,29 @@ export function AdminOrders({
                       </select>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDispatchError(null);
-                          setInspecting(ord);
-                        }}
-                        aria-label={`Inspect ${ord.id}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#E6ECF5] dark:border-zinc-700 px-2.5 py-1.5 text-[11px] font-semibold text-[#101828] dark:text-zinc-100 hover:border-[#2563FF]"
-                      >
-                        <Eye className="h-3.5 w-3.5" /> Manage
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDispatchError(null);
+                            setInspecting(ord);
+                          }}
+                          aria-label={`Inspect ${ord.id}`}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#E6ECF5] dark:border-zinc-700 px-2.5 py-1.5 text-[11px] font-semibold text-[#101828] dark:text-zinc-100 hover:border-[#2563FF]"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> Manage
+                        </button>
+                        {onDeleteOrder && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(ord.id)}
+                            aria-label={`Delete ${ord.id}`}
+                            className="inline-flex items-center justify-center rounded-md border border-[#E6ECF5] dark:border-zinc-700 p-1.5 text-[#667085] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/15"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -570,19 +586,30 @@ export function AdminOrders({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6ECF5] dark:border-zinc-800 pt-3">
-              <button
-                type="button"
-                disabled={dispatchingId === inspecting.id}
-                onClick={() => handleShiprocketDispatch(inspecting)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2563FF]/40 bg-[#EFF6FF] dark:bg-[#2563FF]/15 px-3.5 py-2 text-xs font-semibold text-[#2563FF] hover:bg-[#DBEAFE] disabled:opacity-60"
-              >
-                {dispatchingId === inspecting.id ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Truck className="h-3.5 w-3.5" />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={dispatchingId === inspecting.id}
+                  onClick={() => handleShiprocketDispatch(inspecting)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#2563FF]/40 bg-[#EFF6FF] dark:bg-[#2563FF]/15 px-3.5 py-2 text-xs font-semibold text-[#2563FF] hover:bg-[#DBEAFE] disabled:opacity-60"
+                >
+                  {dispatchingId === inspecting.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Truck className="h-3.5 w-3.5" />
+                  )}
+                  {shiprocketConfigured ? 'Create Shiprocket Shipment' : 'Dispatch via Shiprocket'}
+                </button>
+                {onDeleteOrder && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(inspecting.id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete Order
+                  </button>
                 )}
-                {shiprocketConfigured ? 'Create Shiprocket Shipment' : 'Dispatch via Shiprocket'}
-              </button>
+              </div>
 
               <button
                 type="button"
@@ -592,6 +619,51 @@ export function AdminOrders({
               >
                 {savingPatch && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Save Order Details
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmDeleteId && onDeleteOrder && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-[#101828] dark:text-zinc-100">
+              Delete Order {confirmDeleteId}?
+            </h3>
+            <p className="text-xs text-[#667085] dark:text-zinc-400">
+              This permanently removes the order, its items, and linked payment logs from PostgreSQL.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingOrder}
+                onClick={() => setConfirmDeleteId(null)}
+                className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 px-3.5 py-2 text-xs font-semibold text-[#101828] dark:text-zinc-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingOrder}
+                onClick={async () => {
+                  const id = confirmDeleteId;
+                  setDeletingOrder(true);
+                  try {
+                    await onDeleteOrder(id);
+                    if (inspecting?.id === id) setInspecting(null);
+                    setConfirmDeleteId(null);
+                    onNotify(`Order ${id} permanently deleted.`);
+                  } catch (err) {
+                    onNotify(err instanceof Error ? err.message : 'Failed to delete order.');
+                  } finally {
+                    setDeletingOrder(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {deletingOrder && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Delete Permanently
               </button>
             </div>
           </div>

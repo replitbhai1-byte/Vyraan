@@ -1,4 +1,4 @@
-import { Bell, Download, Loader2, RotateCcw, Send, ShieldCheck } from 'lucide-react';
+import { Bell, Download, Loader2, RotateCcw, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { formatINR } from '../../data/seed';
 import { api } from '../../services/api';
@@ -122,6 +122,26 @@ export function AdminReturnsRefunds({
                 >
                   Save
                 </button>
+                <button
+                  type="button"
+                  disabled={busyId === r.id}
+                  aria-label={`Delete complaint ${r.id}`}
+                  onClick={async () => {
+                    setBusyId(r.id);
+                    try {
+                      await api.adminDeleteComplaint(r.id);
+                      onRefresh?.();
+                      onNotify(`Complaint ${r.id} deleted.`);
+                    } catch (err) {
+                      onNotify(err instanceof Error ? err.message : 'Unable to delete complaint.');
+                    } finally {
+                      setBusyId(null);
+                    }
+                  }}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E6ECF5] dark:border-zinc-700 text-[#667085] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/15 disabled:opacity-60"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
           ))
@@ -228,13 +248,30 @@ export function AdminNotifications({
 
   return (
     <div className="space-y-8 animate-vyraan-in">
-      <div>
-        <h1 className="font-display text-3xl font-semibold text-[#101828] dark:text-zinc-100">
-          Notifications &amp; Support Desk
-        </h1>
-        <p className="mt-1 text-sm text-[#667085] dark:text-zinc-400">
-          Broadcast announcements to shoppers, respond to support tickets, and monitor operational alerts.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-semibold text-[#101828] dark:text-zinc-100">
+            Notifications &amp; Support Desk
+          </h1>
+          <p className="mt-1 text-sm text-[#667085] dark:text-zinc-400">
+            Broadcast announcements to shoppers, respond to support tickets, and monitor operational alerts.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              await api.adminClearNotifications();
+              onRefresh?.();
+              onNotify?.('All saved notifications cleared from PostgreSQL.');
+            } catch (err) {
+              onNotify?.(err instanceof Error ? err.message : 'Unable to clear notifications.');
+            }
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100"
+        >
+          <Trash2 className="h-3.5 w-3.5" /> Clear Saved Notifications
+        </button>
       </div>
 
       {/* Broadcast Notification */}
@@ -327,6 +364,26 @@ export function AdminNotifications({
                   className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#101828] dark:bg-[#2563FF] px-4 text-xs font-semibold text-white disabled:opacity-60"
                 >
                   <Send className="h-3.5 w-3.5" /> Update Ticket
+                </button>
+                <button
+                  type="button"
+                  disabled={busyTicket === t.id}
+                  aria-label={`Delete ticket ${t.id}`}
+                  onClick={async () => {
+                    setBusyTicket(t.id);
+                    try {
+                      await api.adminDeleteTicket(t.id);
+                      onRefresh?.();
+                      onNotify?.(`Ticket ${t.id} deleted.`);
+                    } catch (err) {
+                      onNotify?.(err instanceof Error ? err.message : 'Unable to delete ticket.');
+                    } finally {
+                      setBusyTicket(null);
+                    }
+                  }}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E6ECF5] dark:border-zinc-700 text-[#667085] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/15 disabled:opacity-60"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>

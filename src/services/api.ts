@@ -1137,6 +1137,10 @@ export const api = {
     authFetch(`/api/admin/orders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }).then((r) =>
       parseJson<{ order: OrderDTO }>(r)
     ),
+  adminDeleteOrder: (id: string) =>
+    authFetch(`/api/admin/orders/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) =>
+      parseJson<{ ok: boolean; id: string }>(r)
+    ),
   adminShiprocketCreate: (id: string) =>
     authFetch(`/api/admin/orders/${encodeURIComponent(id)}/shiprocket`, { method: 'POST' }).then((r) =>
       parseJson<{ ok: boolean; order: OrderDTO; shipmentId: number; trackingId: string; courier: string }>(r)
@@ -1270,11 +1274,19 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ status, refundAmount }),
     }).then((r) => parseJson<{ complaint: ComplaintDTO }>(r)),
+  adminDeleteComplaint: (id: string) =>
+    authFetch(`/api/admin/complaints/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) =>
+      parseJson<{ ok: boolean }>(r)
+    ),
   adminUpdateTicket: (id: string, status: string, adminReply: string) =>
     authFetch(`/api/admin/support/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ status, adminReply }),
     }).then((r) => parseJson<{ ticket: TicketDTO }>(r)),
+  adminDeleteTicket: (id: string) =>
+    authFetch(`/api/admin/support/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) =>
+      parseJson<{ ok: boolean }>(r)
+    ),
   adminUpdateCustomerStatus: (id: number, status: 'Active' | 'Suspended') =>
     authFetch(`/api/admin/customers/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }).then((r) =>
       parseJson<{ customer: UserDTO }>(r)
@@ -1287,6 +1299,24 @@ export const api = {
     authFetch('/api/admin/notifications/broadcast', { method: 'POST', body: JSON.stringify({ title, message }) }).then((r) =>
       parseJson<{ notification: NotificationDTO }>(r)
     ),
+  adminClearNotifications: () =>
+    authFetch('/api/admin/notifications/clear', { method: 'POST' }).then((r) =>
+      parseJson<{ ok: boolean }>(r)
+    ),
+  adminCleanSlate: (payload: {
+    confirm: 'RESET';
+    orders?: boolean;
+    banners?: boolean;
+    suppliers?: boolean;
+    support?: boolean;
+    notificationsAndLogs?: boolean;
+    imports?: boolean;
+    catalog?: boolean;
+  }) =>
+    authFetch('/api/admin/clean-slate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }).then((r) => parseJson<{ ok: boolean; cleared: Record<string, boolean> }>(r)),
   adminExportOrdersCsv: async () => {
     const res = await authFetch('/api/admin/export/orders.csv');
     if (!res.ok) throw new Error('Failed to export orders CSV');
