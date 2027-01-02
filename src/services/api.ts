@@ -688,6 +688,9 @@ export const api = {
     apiFetch(`/api/products/${encodeURIComponent(idOrSlug)}`).then((r) =>
       parseJson<{
         product: ProductDTO;
+        images?: ProductImageItemDTO[];
+        variantRecords?: ProductVariantItemDTO[];
+        meta?: ProductMetaDTO;
         reviews: ReviewDTO[];
         questions: QuestionDTO[];
         similar: ProductDTO[];
@@ -1313,19 +1316,27 @@ export const api = {
       parseJson<{ ok: boolean }>(r)
     ),
   adminCleanSlate: (payload: {
-    confirm: 'RESET';
+    confirm: 'RESET' | 'RESET ALL';
     orders?: boolean;
     banners?: boolean;
     suppliers?: boolean;
+    coupons?: boolean;
     support?: boolean;
     notificationsAndLogs?: boolean;
     imports?: boolean;
     catalog?: boolean;
+    auditLogs?: boolean;
+    resetDashboardFilters?: boolean;
   }) =>
     authFetch('/api/admin/clean-slate', {
       method: 'POST',
       body: JSON.stringify(payload),
     }).then((r) => parseJson<{ ok: boolean; cleared: Record<string, boolean> }>(r)),
+  adminCatalogAiOrganize: (payload: { rawText: string; currentTitle?: string }) =>
+    authFetch('/api/admin/catalog/ai-organize', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }).then((r) => parseJson<{ ok: boolean; organized: AiOrganizedResponseDTO }>(r)),
   adminExportOrdersCsv: async () => {
     const res = await authFetch('/api/admin/export/orders.csv');
     if (!res.ok) throw new Error('Failed to export orders CSV');
@@ -1657,6 +1668,80 @@ export interface ProductMetaDTO {
   crossSellProductIds: string[];
   bundleProductIds: string[];
   customBadges: string[];
+  rawPastedInfo?: string;
+  aiOrganizedAt?: string | null;
+  aiReviewNotes?: string[];
+  designColors?: string[];
+  sizeChart?: {
+    unit?: string;
+    columns: string[];
+    rows: { size: string; values: Record<string, string> }[];
+  } | null;
+  formattedSections?: {
+    overview?: string;
+    highlights?: string[];
+    detailedDescription?: string;
+    fabricAndMaterial?: string;
+    colorInfo?: string;
+    sizeInfo?: string;
+    packageContents?: string;
+    washCare?: string;
+    additionalInfo?: string;
+  } | null;
+}
+
+export interface AiOrganizedResponseDTO {
+  name: string;
+  brand: string;
+  gender: 'men' | 'women' | 'unisex';
+  suggestedCategoryId: string;
+  suggestedCategoryName: string;
+  suggestedSubcategory: string;
+  productType: string;
+  mrp: number | null;
+  price: number | null;
+  shortDescription: string;
+  purchasableColors: string[];
+  designColors: string[];
+  sizes: string[];
+  sizeChart: {
+    unit?: string;
+    columns: string[];
+    rows: { size: string; values: Record<string, string> }[];
+  } | null;
+  fabric: string;
+  material: string;
+  pattern: string;
+  fitType: string;
+  sleeveType: string;
+  neckType: string;
+  occasion: string;
+  style: string;
+  design: string;
+  highlights: string[];
+  keyFeatures: string[];
+  specs: { label: string; value: string }[];
+  packageContents: string;
+  washCare: string;
+  countryOfOrigin: string;
+  manufacturer: string;
+  manufacturerAddress: string;
+  weight: string;
+  formattedSections: {
+    overview?: string;
+    highlights?: string[];
+    detailedDescription?: string;
+    fabricAndMaterial?: string;
+    colorInfo?: string;
+    sizeInfo?: string;
+    packageContents?: string;
+    washCare?: string;
+    additionalInfo?: string;
+  };
+  tags: string[];
+  keywords: string[];
+  reviewNotes: string[];
+  organizedAt: string;
 }
 
 export interface AdminCatalogProductDTO extends Omit<ProductDTO, 'status'> {

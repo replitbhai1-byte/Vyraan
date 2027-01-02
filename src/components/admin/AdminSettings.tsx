@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Download, Plus, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FASHION_IMAGES } from '../../data/fashion';
 import { ASSETS } from '../../data/seed';
 import { api, type IntegrationFlags } from '../../services/api';
@@ -655,27 +656,58 @@ export function AdminWebsiteSettings({
   onExportBackup: () => void;
   onResetDemoData: () => void;
   onRefresh?: () => void;
-  onNotify: (msg: string) => void;
+  onNotify: (msg: string, tone?: 'success' | 'info' | 'error') => void;
 }) {
   const [form, setForm] = useState<WebsiteSettings>(website);
   const [saving, setSaving] = useState(false);
   const [confirmRefresh, setConfirmRefresh] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetCountdown, setResetCountdown] = useState(5);
   const [resetBusy, setResetBusy] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const [resetScopes, setResetScopes] = useState({
     orders: true,
+    catalog: true,
     banners: true,
     suppliers: true,
+    coupons: true,
     support: true,
     notificationsAndLogs: true,
     imports: true,
-    catalog: false,
+    auditLogs: true,
+    resetDashboardFilters: true,
   });
 
   useEffect(() => {
     setForm(website);
   }, [website]);
+
+  useEffect(() => {
+    if (!resetOpen) return;
+    setResetCountdown(5);
+    const timer = window.setInterval(() => {
+      setResetCountdown((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resetOpen]);
+
+  useEffect(() => {
+    if (!resetOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !resetBusy) {
+        setResetOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [resetOpen, resetBusy]);
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -1031,28 +1063,79 @@ export function AdminWebsiteSettings({
         </div>
       </div>
 
-      {/* Clean Slate / Reset Test Data */}
+      {/* Full Admin Panel Reset / Clean Slate (Placed at bottom of Website Settings) */}
       <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/40 dark:bg-rose-500/5 p-6 space-y-4">
         <div>
           <h2 className="text-sm font-semibold text-rose-900 dark:text-rose-200">
-            Real Store Clean Slate (Reset Test Data to 0)
+            Admin Panel Full Reset &amp; Clean Slate
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-rose-800/80 dark:text-rose-300/80">
-            Clear old test orders, demo banners, fake suppliers, support tickets, notifications, or import history.
-            Your <strong>Super Admin account, customer accounts, Direct UPI settings, Brand settings, and Website settings</strong> are always preserved.
+            Completely reset the Admin Panel to a fresh state — permanently deleting selected orders,{' '}
+            <strong>products, inventory, categories, brands, reviews</strong>, banners, suppliers, coupons,
+            tickets, imports, and logs from PostgreSQL. Your{' '}
+            <strong>Super Admin login, customer accounts, Direct UPI ID, Brand settings, and Website settings</strong>{' '}
+            are always preserved so you never lose access.
           </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <button
+            type="button"
+            onClick={() =>
+              setResetScopes({
+                orders: true,
+                catalog: true,
+                banners: true,
+                suppliers: true,
+                coupons: true,
+                support: true,
+                notificationsAndLogs: true,
+                imports: true,
+                auditLogs: true,
+                resetDashboardFilters: true,
+              })
+            }
+            className="rounded-lg border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-zinc-900 px-3 py-1 font-semibold text-rose-800 dark:text-rose-200 hover:bg-rose-50"
+          >
+            Select All (Full Reset)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setResetScopes({
+                orders: false,
+                catalog: false,
+                banners: false,
+                suppliers: false,
+                coupons: false,
+                support: false,
+                notificationsAndLogs: false,
+                imports: false,
+                auditLogs: false,
+                resetDashboardFilters: true,
+              })
+            }
+            className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1 font-semibold text-[#475467] dark:text-zinc-300 hover:bg-[#F5F8FC]"
+          >
+            Clear Selection
+          </button>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs text-[#101828] dark:text-zinc-200">
           {[
-            ['orders', 'Orders, Order Items & Test UPI Logs'],
+            ['orders', 'Orders, Order Items, UPI & Reward Logs'],
+            ['catalog', 'Products, Inventory, Categories, Brands & Reviews'],
             ['banners', 'Homepage Banners'],
             ['suppliers', 'Suppliers List'],
+            ['coupons', 'Coupons & Promo Codes'],
             ['support', 'Support Tickets & Complaints'],
             ['notificationsAndLogs', 'Notifications, Search Logs & Stale Stats'],
-            ['imports', 'Product Import History & Errors'],
-            ['catalog', 'Products, Categories, Brands & Reviews (CAUTION)'],
+            ['imports', 'Product Import History, Images & Errors'],
+            ['auditLogs', 'Previous Admin Audit Logs'],
+            ['resetDashboardFilters', 'Reset Dashboard Zero/Date Filters to Live'],
           ].map(([key, label]) => (
-            <label key={key} className="flex cursor-pointer items-center gap-2 rounded-lg border border-rose-200/70 dark:border-rose-500/20 bg-white dark:bg-zinc-900 px-3 py-2">
+            <label
+              key={key}
+              className="flex cursor-pointer items-center gap-2 rounded-lg border border-rose-200/70 dark:border-rose-500/20 bg-white dark:bg-zinc-900 px-3 py-2"
+            >
               <input
                 type="checkbox"
                 checked={resetScopes[key as keyof typeof resetScopes]}
@@ -1061,75 +1144,140 @@ export function AdminWebsiteSettings({
                 }
                 className="h-3.5 w-3.5 accent-rose-600"
               />
-              <span className={key === 'catalog' ? 'font-semibold text-rose-700 dark:text-rose-300' : ''}>
+              <span className={key === 'catalog' || key === 'orders' ? 'font-semibold text-rose-700 dark:text-rose-300' : ''}>
                 {label}
               </span>
             </label>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setResetConfirmText('');
-            setResetOpen(true);
-          }}
-          className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
-        >
-          <Trash2 className="h-3.5 w-3.5" /> Clean Selected Data
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={!Object.values(resetScopes).some(Boolean)}
+            onClick={() => {
+              setResetConfirmText('');
+              setResetError(null);
+              setResetCountdown(5);
+              setResetOpen(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-45"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Reset Admin Panel &amp; Clear Data
+          </button>
+        </div>
       </div>
 
-      {resetOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl space-y-4">
-            <h3 className="text-base font-bold text-rose-700 dark:text-rose-300">
-              Confirm Clean Slate Reset
-            </h3>
-            <p className="text-xs text-[#667085] dark:text-zinc-400">
-              Type <strong className="font-mono text-[#101828] dark:text-white">RESET</strong> to permanently delete the selected items from PostgreSQL.
-              Accounts, Direct UPI ID, Brand, and Website settings will NOT be touched.
-            </p>
-            <input
-              autoFocus
-              value={resetConfirmText}
-              onChange={(e) => setResetConfirmText(e.target.value)}
-              placeholder="Type RESET"
-              className="h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 px-3 font-mono text-sm text-[#101828] dark:text-white"
-            />
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                disabled={resetBusy}
-                onClick={() => setResetOpen(false)}
-                className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 px-4 py-2 text-xs font-semibold text-[#101828] dark:text-zinc-100"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={resetBusy || resetConfirmText.trim() !== 'RESET'}
-                onClick={async () => {
-                  setResetBusy(true);
-                  try {
-                    await api.adminCleanSlate({ confirm: 'RESET', ...resetScopes });
-                    setResetOpen(false);
-                    setResetConfirmText('');
-                    onRefresh?.();
-                    onNotify('Selected data cleared cleanly in PostgreSQL.');
-                  } catch (err) {
-                    onNotify(err instanceof Error ? err.message : 'Clean slate reset failed.');
-                  } finally {
-                    setResetBusy(false);
+      {resetOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            onClick={() => !resetBusy && setResetOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-[#E6ECF5] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl space-y-4"
+            >
+              <h3 className="text-base font-bold text-rose-700 dark:text-rose-300">
+                Confirm Full Admin Panel Reset
+              </h3>
+              <p className="text-xs leading-relaxed text-[#667085] dark:text-zinc-400">
+                This will permanently delete every selected section from PostgreSQL (including products,
+                inventory, orders, and logs if checked). Super Admin login, customer accounts, Direct UPI ID,
+                Brand settings, and Website settings will <strong>NOT</strong> be deleted.
+              </p>
+
+              <div className="rounded-xl border border-rose-200 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-500/10 p-3">
+                <div className="flex items-center justify-between text-xs font-semibold text-rose-900 dark:text-rose-100">
+                  <span>Safety countdown before confirming</span>
+                  <span className="font-mono text-sm font-bold">
+                    {resetCountdown > 0 ? `${resetCountdown}s` : 'Ready'}
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-rose-200/70 dark:bg-rose-900/40">
+                  <div
+                    className="h-full rounded-full bg-rose-600 transition-all duration-1000 ease-linear"
+                    style={{ width: `${((5 - resetCountdown) / 5) * 100}%` }}
+                  />
+                </div>
+              </div>
+
+              {resetError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-300 bg-red-50 dark:border-red-500/40 dark:bg-red-500/10 px-3 py-2 text-xs text-red-800 dark:text-red-200"
+                >
+                  {resetError}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="admin-panel-reset-input"
+                  className="block text-xs font-semibold text-[#101828] dark:text-zinc-100"
+                >
+                  Type <strong className="font-mono text-rose-700 dark:text-rose-300">RESET</strong> to confirm:
+                </label>
+                <input
+                  id="admin-panel-reset-input"
+                  autoFocus
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={resetConfirmText}
+                  onChange={(e) => setResetConfirmText(e.target.value)}
+                  placeholder="Type RESET"
+                  className="mt-1.5 h-10 w-full rounded-lg border border-[#E6ECF5] dark:border-zinc-700 bg-[#F5F8FC] dark:bg-zinc-800 px-3 font-mono text-sm text-[#101828] dark:text-white"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={resetBusy}
+                  onClick={() => setResetOpen(false)}
+                  className="rounded-lg border border-[#E6ECF5] dark:border-zinc-700 px-4 py-2 text-xs font-semibold text-[#101828] dark:text-zinc-100 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    resetBusy ||
+                    resetCountdown > 0 ||
+                    resetConfirmText.trim().toUpperCase() !== 'RESET'
                   }
-                }}
-                className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-40"
-              >
-                {resetBusy ? 'Clearing...' : 'Confirm & Clear'}
-              </button>
+                  onClick={async () => {
+                    setResetBusy(true);
+                    setResetError(null);
+                    try {
+                      await api.adminCleanSlate({ confirm: 'RESET', ...resetScopes });
+                      setResetOpen(false);
+                      setResetConfirmText('');
+                      onRefresh?.();
+                      onNotify('Admin Panel reset completed in PostgreSQL.', 'success');
+                    } catch (err) {
+                      const msg = err instanceof Error ? err.message : 'Admin Panel reset failed.';
+                      setResetError(msg);
+                      onNotify(msg, 'error');
+                    } finally {
+                      setResetBusy(false);
+                    }
+                  }}
+                  className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {resetBusy
+                    ? 'Resetting...'
+                    : resetCountdown > 0
+                      ? `Wait ${resetCountdown}s...`
+                      : 'Confirm & Reset All'}
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       <ConfirmModal
         open={confirmRefresh}

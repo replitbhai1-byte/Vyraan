@@ -1,15 +1,11 @@
-import { AlertCircle, ArrowUpRight, EyeOff, RotateCcw, ShieldCheck, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { ArrowUpRight } from 'lucide-react';
+import { motion } from 'motion/react';
+import { useMemo, useState } from 'react';
 import { formatINR } from '../../data/seed';
 import { useCountUp } from '../../hooks/useMotion';
 import { AdminSection, Category, Customer, Order, Product, WebsiteSettings } from '../../types';
 import { LUXURY_EASE } from '../ui/LuxuryMotion';
 import { ProductArtwork } from '../ui/ProductArtwork';
-
-const CONFIRM_PHRASE = 'CLEAR DASHBOARD';
-const COUNTDOWN_SECONDS = 5;
 
 interface AdminOverviewProps {
   products: Product[];
@@ -36,84 +32,15 @@ export function AdminOverview({
 }: AdminOverviewProps) {
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
   const [savingMode, setSavingMode] = useState(false);
-  const [statsModalOpen, setStatsModalOpen] = useState(false);
-  const [statsStep, setStatsStep] = useState<'choose' | 'confirm-clear'>('choose');
-  const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS);
-  const [confirmText, setConfirmText] = useState('');
-  const [modalError, setModalError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!statsModalOpen || statsStep !== 'confirm-clear') return;
-    setCountdown(COUNTDOWN_SECONDS);
-    const timer = window.setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [statsModalOpen, statsStep]);
-
-  useEffect(() => {
-    if (!statsModalOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !savingMode) {
-        setStatsModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [statsModalOpen, savingMode]);
-
-  const openStatsModal = () => {
-    setStatsStep('choose');
-    setConfirmText('');
-    setCountdown(COUNTDOWN_SECONDS);
-    setModalError(null);
-    setStatsModalOpen(true);
-  };
-
-  const closeStatsModal = () => {
-    if (savingMode) return;
-    setStatsModalOpen(false);
-  };
-
-  const handleClearDisplay = async () => {
-    if (!onUpdateWebsite || countdown > 0 || confirmText.trim().toUpperCase() !== CONFIRM_PHRASE) {
-      return;
-    }
-    setSavingMode(true);
-    setModalError(null);
-    try {
-      await onUpdateWebsite({ dashboardDisplayZero: true });
-      setStatsModalOpen(false);
-      onNotify?.(
-        'Dashboard display set to zero. All real orders, payments, customers, and history remain safe.',
-        'success'
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to update dashboard display settings.';
-      setModalError(msg);
-      onNotify?.(msg, 'error');
-    } finally {
-      setSavingMode(false);
-    }
-  };
 
   const handleResetFilters = async () => {
     if (!onUpdateWebsite) return;
     setSavingMode(true);
-    setModalError(null);
     try {
       await onUpdateWebsite({ dashboardDisplayZero: false, dashboardReportingStartAt: null });
-      setStatsModalOpen(false);
       onNotify?.('Dashboard filters reset to full live totals.', 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to reset dashboard filters.';
-      setModalError(msg);
       onNotify?.(msg, 'error');
     } finally {
       setSavingMode(false);
@@ -124,8 +51,6 @@ export function AdminOverview({
   const rawReportingStart = website?.dashboardReportingStartAt || null;
   const reportingStartMs = rawReportingStart ? Date.parse(rawReportingStart) : NaN;
   const hasReportingStart = Number.isFinite(reportingStartMs);
-  const phraseMatches = confirmText.trim().toUpperCase() === CONFIRM_PHRASE;
-  const canConfirmClear = countdown === 0 && phraseMatches && !savingMode;
 
   const scopedOrders = useMemo(() => {
     if (displayZeroActive) return [];
@@ -237,24 +162,13 @@ export function AdminOverview({
             Real-time snapshot of revenue, orders, platform fees, and catalog health.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-          {onUpdateWebsite && (
-            <button
-              type="button"
-              onClick={openStatsModal}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950 transition-colors hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/20 whitespace-nowrap"
-            >
-              <RotateCcw className="h-3.5 w-3.5" /> Clear Dashboard Statistics
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onNavigateSection('products')}
-            className="btn-luxury-sweep inline-flex items-center gap-1.5 rounded-xl bg-[#2563FF] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1D4ED8] whitespace-nowrap"
-          >
-            Manage Products <ArrowUpRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => onNavigateSection('products')}
+          className="btn-luxury-sweep inline-flex items-center gap-1.5 rounded-xl bg-[#2563FF] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1D4ED8] self-start sm:self-auto whitespace-nowrap"
+        >
+          Manage Products <ArrowUpRight className="h-3.5 w-3.5" />
+        </button>
       </div>
 
       {/* Explicit non-destructive reporting mode indicator */}
@@ -517,202 +431,6 @@ export function AdminOverview({
           </ul>
         </div>
       </div>
-
-      {typeof document !== 'undefined' &&
-        createPortal(
-          <AnimatePresence>
-            {statsModalOpen && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
-                onClick={closeStatsModal}
-                className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
-              >
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.96, y: 10 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.97, y: 8 }}
-                  transition={{ duration: 0.22, ease: LUXURY_EASE }}
-                  onClick={(e) => e.stopPropagation()}
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="clear-dashboard-title"
-                  className="w-full max-w-lg max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-[#E6ECF5] dark:border-slate-700 bg-white dark:bg-[#101828] shadow-2xl"
-                >
-                  <div className="flex items-start justify-between gap-3 border-b border-[#E6ECF5] dark:border-slate-800 px-6 py-4">
-                    <div>
-                      <h2
-                        id="clear-dashboard-title"
-                        className="font-display text-xl font-bold text-[#101828] dark:text-white"
-                      >
-                        Clear Dashboard Statistics
-                      </h2>
-                      <p className="mt-0.5 text-xs text-[#667085] dark:text-slate-400">
-                        Control displayed figures without deleting any real VYRAAN business records.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={closeStatsModal}
-                      disabled={savingMode}
-                      aria-label="Close modal"
-                      className="rounded-lg p-1.5 text-[#667085] hover:bg-[#F5F8FC] hover:text-[#101828] dark:hover:bg-slate-800 dark:hover:text-white disabled:opacity-50"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-4 px-6 py-5">
-                    <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10 p-3 text-xs text-emerald-950 dark:text-emerald-100">
-                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <p>
-                        <strong>Your real data stays 100% safe:</strong> Orders ({orders.length}),
-                        Customers ({customers.length}), Products ({products.length}), payments, and
-                        sales history are <strong>never deleted</strong>.
-                      </p>
-                    </div>
-
-                    {modalError && (
-                      <div
-                        role="alert"
-                        className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 dark:border-red-500/30 dark:bg-red-500/10 p-3 text-xs text-red-800 dark:text-red-200"
-                      >
-                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span>{modalError}</span>
-                      </div>
-                    )}
-
-                    {statsStep === 'choose' ? (
-                      <div className="space-y-3">
-                        <button
-                          type="button"
-                          disabled={savingMode}
-                          onClick={() => {
-                            setModalError(null);
-                            setConfirmText('');
-                            setCountdown(COUNTDOWN_SECONDS);
-                            setStatsStep('confirm-clear');
-                          }}
-                          className="w-full rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-left transition-colors hover:border-amber-400 hover:bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10 dark:hover:border-amber-400 disabled:opacity-60"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-2 text-sm font-bold text-[#101828] dark:text-white">
-                              <EyeOff className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                              Clear Dashboard Display
-                            </span>
-                            {displayZeroActive && (
-                              <span className="rounded-md bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-950 dark:bg-amber-500/30 dark:text-amber-100">
-                                Active
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1.5 text-xs text-[#475467] dark:text-slate-300">
-                            Shows all Dashboard amounts, KPIs, charts, and counts as{' '}
-                            <strong>0</strong> while keeping every real record preserved in the
-                            database. Requires a 5-second safety countdown and confirmation phrase.
-                          </p>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={savingMode}
-                          onClick={handleResetFilters}
-                          className="w-full rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-4 text-left transition-colors hover:border-[#2563FF] hover:bg-[#EFF6FF]/60 dark:border-slate-700 dark:bg-slate-800/50 dark:hover:border-[#2563FF] disabled:opacity-60"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-2 text-sm font-bold text-[#101828] dark:text-white">
-                              <RotateCcw className="h-4 w-4 text-[#2563FF]" />
-                              Reset Dashboard Filters
-                            </span>
-                            {savingMode && (
-                              <span className="text-[11px] font-semibold text-[#2563FF]">
-                                Resetting…
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1.5 text-xs text-[#475467] dark:text-slate-300">
-                            Turns off Display Zero mode and clears any custom Reporting Start Date
-                            so Dashboard calculations return to full live totals — without deleting
-                            any data.
-                          </p>
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-4">
-                        <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10 p-3.5">
-                          <div className="flex items-center justify-between text-xs font-semibold text-amber-950 dark:text-amber-100">
-                            <span>Safety countdown before confirming</span>
-                            <span className="font-mono-tabular text-sm font-bold">
-                              {countdown > 0 ? `${countdown}s` : 'Ready'}
-                            </span>
-                          </div>
-                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-amber-200/70 dark:bg-amber-900/40">
-                            <div
-                              className="h-full rounded-full bg-amber-600 dark:bg-amber-400 transition-all duration-1000 ease-linear"
-                              style={{
-                                width: `${((COUNTDOWN_SECONDS - countdown) / COUNTDOWN_SECONDS) * 100}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="clear-dashboard-confirm-input"
-                            className="block text-xs font-semibold text-[#101828] dark:text-white"
-                          >
-                            Type <span className="font-mono-tabular text-amber-700 dark:text-amber-300">{CONFIRM_PHRASE}</span> to confirm:
-                          </label>
-                          <input
-                            id="clear-dashboard-confirm-input"
-                            type="text"
-                            autoFocus
-                            autoComplete="off"
-                            spellCheck={false}
-                            value={confirmText}
-                            onChange={(e) => setConfirmText(e.target.value)}
-                            placeholder={CONFIRM_PHRASE}
-                            className="mt-1.5 w-full rounded-xl border border-[#D0D5DD] dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm font-mono-tabular text-[#101828] dark:text-white placeholder:text-slate-400 focus:border-[#2563FF] focus:outline-none focus:ring-2 focus:ring-[#2563FF]/20"
-                          />
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                          <button
-                            type="button"
-                            disabled={savingMode}
-                            onClick={() => {
-                              setStatsStep('choose');
-                              setConfirmText('');
-                              setModalError(null);
-                            }}
-                            className="rounded-xl border border-[#D0D5DD] dark:border-slate-700 px-4 py-2 text-xs font-semibold text-[#344054] dark:text-slate-200 hover:bg-[#F5F8FC] dark:hover:bg-slate-800 disabled:opacity-50"
-                          >
-                            Back
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!canConfirmClear}
-                            onClick={handleClearDisplay}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-45"
-                          >
-                            {savingMode
-                              ? 'Saving…'
-                              : countdown > 0
-                                ? `Wait ${countdown}s…`
-                                : 'Clear Dashboard Display'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              </motion.div>
-            )}
-          </AnimatePresence>,
-          document.body
-        )}
     </div>
   );
 }

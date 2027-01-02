@@ -20,13 +20,16 @@ import {
   Sparkles,
   Trash2,
   Truck,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { formatINR } from '../../data/seed';
+import { calcDiscountPercent, formatINR } from '../../data/seed';
+import { resolveColorHex } from '../../lib/productDisplayParser';
 import {
   api,
   type AdminProductFullDTO,
+  type AiOrganizedResponseDTO,
   type ProductImageItemDTO,
   type ProductMetaDTO,
   type ProductVariantItemDTO,
@@ -34,6 +37,7 @@ import {
 import { Brand, Category, Product, ProductGender } from '../../types';
 import { ProductMediaGallery } from './ProductMediaGallery';
 import { ProductVariantsEditor } from './ProductVariantsEditor';
+import { SmartPasteOrganizer } from './SmartPasteOrganizer';
 
 type EditorTab =
   | 'basic'
@@ -82,6 +86,12 @@ const DEFAULT_META: ProductMetaDTO = {
   crossSellProductIds: [],
   bundleProductIds: [],
   customBadges: [],
+  rawPastedInfo: '',
+  aiOrganizedAt: null,
+  aiReviewNotes: [],
+  designColors: [],
+  sizeChart: null,
+  formattedSections: null,
 };
 
 function slugifyText(input: string): string {
@@ -159,7 +169,12 @@ export function ProductEditor({
   const [careInstructions, setCareInstructions] = useState('');
   const [warrantyInfo, setWarrantyInfo] = useState('');
   const [material, setMaterial] = useState('');
+  const [colorsText, setColorsText] = useState('');
+  const [designColorsText, setDesignColorsText] = useState('');
+  const [sizesText, setSizesText] = useState('');
+  const [keyFeaturesText, setKeyFeaturesText] = useState('');
   const [specs, setSpecs] = useState<{ label: string; value: string }[]>([]);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   // Media, Variants, Meta, Real history/analytics
   const [images, setImages] = useState<ProductImageItemDTO[]>([]);
@@ -214,6 +229,10 @@ export function ProductEditor({
         setCareInstructions(p.careInstructions || '');
         setWarrantyInfo(p.warrantyInfo || '');
         setMaterial(p.material || '');
+        setColorsText((p.colors || []).join(', '));
+        setDesignColorsText((res.meta?.designColors || []).join(', '));
+        setSizesText((p.sizes || []).join(', '));
+        setKeyFeaturesText((p.keyFeatures || []).join('\n'));
         setSpecs(p.specs || []);
         setMeta({ ...DEFAULT_META, ...(res.meta || {}) });
         setMovements(res.stockMovements || []);
@@ -371,6 +390,11 @@ export function ProductEditor({
       .filter(Boolean)
       .join(' × ');
 
+    const parsedColors = colorsText.split(',').map((c) => c.trim()).filter(Boolean);
+    const parsedDesignColors = designColorsText.split(',').map((c) => c.trim()).filter(Boolean);
+    const parsedSizes = sizesText.split(',').map((s) => s.trim()).filter(Boolean);
+    const parsedKeyFeatures = keyFeaturesText.split('\n').map((l) => l.trim()).filter(Boolean);
+
     const payload: Record<string, unknown> = {
       name: name.trim(),
       slug: slug.trim() || slugifyText(name),
@@ -382,6 +406,7 @@ export function ProductEditor({
         .split('\n')
         .map((l) => l.trim())
         .filter(Boolean),
+      keyFeatures: parsedKeyFeatures,
       categoryId,
       brandId: brandId || null,
       subcategory: subcategory.trim() || 'General',
@@ -415,6 +440,8 @@ export function ProductEditor({
       images: orderedImages,
       variantRecords: variants,
       variants: variants.map((v) => v.label),
+      colors: parsedColors,
+      sizes: parsedSizes,
       specs: specs.filter((s) => s.label.trim() && s.value.trim()),
       featured,
       trending,
@@ -425,6 +452,7 @@ export function ProductEditor({
       status: finalStatus,
       meta: {
         ...meta,
+        designColors: parsedDesignColors,
         seoTitle: meta.seoTitle.trim(),
         seoDescription: meta.seoDescription.trim(),
       },
@@ -472,6 +500,68 @@ export function ProductEditor({
       const next = curr.includes(pid) ? curr.filter((x) => x !== pid) : [...curr, pid].slice(0, 20);
       return { ...prev, [key]: next };
     });
+  };
+
+  const applyAiOrganized = (org: AiOrganizedResponseDTO, rawText: string) => {
+    if (org.name) {
+      setName(org.name);
+      if (!slugTouched) setSlug(slugifyText(org.name));
+    }
+    if (org.gender) setGender(org.gender);
+    if (org.suggestedCategoryId && categories.some((c) => c.id === org.suggestedCategoryId)) {
+      setCategoryId(org.suggestedCategoryId);
+    }
+    if (org.suggestedSubcategory) setSubcategory(org.suggestedSubcategory);
+    if (org.brand) {
+      const matchedBrand = brands.find((b) => b.name.toLowerCase() === org.brand.toLowerCase());
+      if (matchedBrand) setBrandId(matchedBrand.id);
+    }
+    if (org.mrp && org.mrp > 0) setMrp(org.mrp);
+    if (org.price && org.price > 0) setPrice(org.price);
+    if (org.shortDescription || org.formattedSections?.overview) {
+      setShortDescription(org.formattedSections?.overview || org.shortDescription);
+    }
+    if (org.formattedSections?.detailedDescription) {
+      setDescription(org.formattedSections.detailedDescription);
+    }
+    if (org.highlights && org.highlights.length > 0) {
+      setHighlightsText(org.highlights.join('\n'));
+    } else if (org.formattedSections?.highlights?.length) {
+      setHighlightsText(org.formattedSections.highlights.join('\n'));
+    }
+    if (org.keyFeatures && org.keyFeatures.length > 0) {
+      setKeyFeaturesText(org.keyFeatures.join('\n'));
+    }
+    if (org.purchasableColors.length > 0) setColorsText(org.purchasableColors.join(', '));
+    setDesignColorsText(org.designColors.join(', '));
+    if (org.sizes.length > 0) setSizesText(org.sizes.join(', '));
+    if (org.material || org.fabric) setMaterial(org.material || org.fabric);
+    if (org.packageContents) setPackageContents(org.packageContents);
+    if (org.washCare) setCareInstructions(org.washCare);
+    if (org.countryOfOrigin) setCountryOfOrigin(org.countryOfOrigin);
+    if (org.manufacturer) {
+      setManufacturer(
+        org.manufacturerAddress
+          ? `${org.manufacturer} — ${org.manufacturerAddress}`
+          : org.manufacturer
+      );
+    }
+    if (org.weight) setWeight(org.weight);
+    if (org.tags.length > 0) setTagsText(org.tags.join(', '));
+    if (org.keywords.length > 0) setKeywordsText(org.keywords.join(', '));
+    if (org.specs.length > 0) {
+      setSpecs(org.specs);
+    }
+    setMeta((prev) => ({
+      ...prev,
+      productType: org.productType || prev.productType,
+      rawPastedInfo: rawText,
+      aiOrganizedAt: org.organizedAt,
+      aiReviewNotes: org.reviewNotes,
+      designColors: org.designColors,
+      sizeChart: org.sizeChart,
+      formattedSections: org.formattedSections,
+    }));
   };
 
   return (
@@ -588,6 +678,116 @@ export function ProductEditor({
         <div className={tab === 'basic' ? 'xl:col-span-8 space-y-5' : 'xl:col-span-12 space-y-5'}>
           {tab === 'basic' && (
             <div className="space-y-5">
+              <SmartPasteOrganizer
+                currentTitle={name}
+                initialRawText={meta.rawPastedInfo || ''}
+                onRawTextChange={(txt) => setMeta((p) => ({ ...p, rawPastedInfo: txt }))}
+                onApplyOrganized={applyAiOrganized}
+                onOpenCustomerPreview={() => setPreviewOpen(true)}
+                onNotify={onNotify}
+              />
+
+              {/* Organized Colours, Sizes & Size Chart Manual Controls */}
+              <div className="rounded-3xl border border-[#E6ECF5] bg-white p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#101828]">
+                      Colours, Sizes &amp; Measurement Guide
+                    </h2>
+                    <p className="text-[11px] text-[#667085]">
+                      Actual selectable options shown on the customer product page. Separate from print/design colours.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6ECF5] px-3 py-1.5 text-[11px] font-bold text-[#101828] hover:border-[#2563FF] hover:text-[#2563FF]"
+                  >
+                    <Eye className="h-3.5 w-3.5" /> Customer Preview
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                      Purchasable Colours (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={colorsText}
+                      onChange={(e) => setColorsText(e.target.value)}
+                      placeholder="e.g., Black, White, Navy Blue"
+                      className="mt-1 h-10 w-full rounded-xl border border-[#D0D5DD] px-3 text-xs outline-none focus:border-[#2563FF]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+                      Print / Design Colours (info only)
+                    </label>
+                    <input
+                      type="text"
+                      value={designColorsText}
+                      onChange={(e) => setDesignColorsText(e.target.value)}
+                      placeholder="e.g., Dusty Rose, Sage Green"
+                      className="mt-1 h-10 w-full rounded-xl border border-[#D0D5DD] px-3 text-xs outline-none focus:border-[#2563FF]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-[#2563FF]">
+                      Available Sizes (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={sizesText}
+                      onChange={(e) => setSizesText(e.target.value)}
+                      placeholder="e.g., S, M, L, XL, XXL"
+                      className="mt-1 h-10 w-full rounded-xl border border-[#D0D5DD] px-3 text-xs outline-none focus:border-[#2563FF]"
+                    />
+                  </div>
+                </div>
+                {meta.sizeChart && meta.sizeChart.rows.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+                        Size Chart ({meta.sizeChart.unit || 'in'})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setMeta((p) => ({ ...p, sizeChart: null }))}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline"
+                      >
+                        Remove Chart
+                      </button>
+                    </div>
+                    <div className="overflow-x-auto rounded-xl border border-[#E6ECF5]">
+                      <table className="w-full min-w-[420px] text-left text-[11px]">
+                        <thead className="bg-[#F8FAFC] text-[#475467]">
+                          <tr>
+                            <th className="px-3 py-2 font-bold">Size</th>
+                            {meta.sizeChart.columns.map((col) => (
+                              <th key={col} className="px-3 py-2 font-bold">
+                                {col} ({meta.sizeChart?.unit || 'in'})
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EEF3FA]">
+                          {meta.sizeChart.rows.map((row) => (
+                            <tr key={row.size}>
+                              <td className="px-3 py-2 font-bold text-[#101828]">{row.size}</td>
+                              {meta.sizeChart?.columns.map((col) => (
+                                <td key={col} className="px-3 py-2 font-mono-tabular text-[#475467]">
+                                  {row.values[col] || '—'}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div className="rounded-3xl border border-[#E6ECF5] bg-white p-6 space-y-4">
                 <h2 className="text-sm font-bold text-[#101828]">Core Product Details</h2>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1665,6 +1865,180 @@ export function ProductEditor({
           </div>
         )}
       </div>
+
+      {/* Customer Page Preview Modal */}
+      {previewOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/65 p-3 sm:p-6 backdrop-blur-sm"
+            onClick={() => setPreviewOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl border border-[#E6ECF5] bg-white shadow-2xl"
+            >
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E6ECF5] bg-white/95 px-6 py-4 backdrop-blur">
+                <div>
+                  <h3 className="font-display text-lg font-bold text-[#101828]">
+                    Customer Page Preview
+                  </h3>
+                  <p className="text-[11px] text-[#667085]">
+                    Exactly how VYRAAN shoppers will see this organized product page.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpen(false)}
+                  className="rounded-full border border-[#E6ECF5] p-2 text-[#475467] hover:bg-[#F5F8FC]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="p-5 sm:p-8 space-y-6">
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
+                  <div className="md:col-span-5">
+                    {images[0]?.publicUrl ? (
+                      <img
+                        src={images[0].publicUrl}
+                        alt={name || 'Product preview'}
+                        className="aspect-[4/5] w-full rounded-2xl border border-[#E6ECF5] object-cover"
+                      />
+                    ) : (
+                      <div className="flex aspect-[4/5] w-full items-center justify-center rounded-2xl border border-dashed border-[#D0D5DD] bg-[#F8FAFC] text-xs text-[#667085]">
+                        No product image uploaded yet
+                      </div>
+                    )}
+                  </div>
+                  <div className="md:col-span-7 space-y-4">
+                    <div>
+                      <p className="text-xs font-semibold text-[#2563FF]">
+                        {categories.find((c) => c.id === categoryId)?.name || 'Category'} · {subcategory || 'General'}
+                      </p>
+                      <h2 className="mt-1 font-display text-2xl sm:text-3xl font-semibold text-[#101828]">
+                        {name || 'Untitled Product'}
+                      </h2>
+                    </div>
+                    <div className="flex flex-wrap items-baseline gap-2.5 border-y border-[#E6ECF5] py-3 tabular-nums">
+                      <span className="text-2xl font-bold text-[#101828]">{formatINR(price)}</span>
+                      {mrp > price && (
+                        <>
+                          <span className="text-xs text-[#667085] line-through">MRP {formatINR(mrp)}</span>
+                          <span className="text-xs font-bold text-[#2563FF]">
+                            Save {calcDiscountPercent(mrp, price)}%
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    {(shortDescription || meta.formattedSections?.overview) && (
+                      <p className="text-sm leading-relaxed text-[#475467]">
+                        {meta.formattedSections?.overview || shortDescription}
+                      </p>
+                    )}
+                    {colorsText.trim() && (
+                      <div>
+                        <p className="text-xs font-semibold text-[#101828]">Select Colour</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {colorsText.split(',').map((c) => c.trim()).filter(Boolean).map((c) => {
+                            const hex = resolveColorHex(c);
+                            return (
+                              <span key={c} className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6ECF5] px-3 py-1.5 text-xs font-medium text-[#101828]">
+                                {hex && <span className="h-3 w-3 rounded-full border border-black/15" style={{ backgroundColor: hex }} />}
+                                {c}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {sizesText.trim() && (
+                      <div>
+                        <p className="text-xs font-semibold text-[#101828]">Select Size</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {sizesText.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (
+                            <span key={s} className="rounded-xl border border-[#101828]/20 px-3.5 py-1.5 text-xs font-bold text-[#101828]">
+                              {s}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {highlightsText.trim() && (
+                  <div className="rounded-2xl border border-[#E6ECF5] p-5">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#667085]">Product Highlights</h4>
+                    <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs text-[#101828]">
+                      {highlightsText.split('\n').map((h) => h.trim()).filter(Boolean).map((h, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2563FF]" />
+                          <span>{h}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {meta.sizeChart && meta.sizeChart.rows.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#667085]">
+                      Size &amp; Measurement Guide ({meta.sizeChart.unit || 'in'})
+                    </h4>
+                    <div className="overflow-x-auto rounded-2xl border border-[#E6ECF5]">
+                      <table className="w-full min-w-[420px] text-left text-xs">
+                        <thead className="bg-[#F8FAFC] text-[#475467]">
+                          <tr>
+                            <th className="px-4 py-2.5 font-bold">Size</th>
+                            {meta.sizeChart.columns.map((col) => (
+                              <th key={col} className="px-4 py-2.5 font-bold">{col} ({meta.sizeChart?.unit || 'in'})</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EEF3FA]">
+                          {meta.sizeChart.rows.map((r) => (
+                            <tr key={r.size}>
+                              <td className="px-4 py-2.5 font-bold text-[#101828]">{r.size}</td>
+                              {meta.sizeChart?.columns.map((col) => (
+                                <td key={col} className="px-4 py-2.5 font-mono-tabular text-[#475467]">{r.values[col] || '—'}</td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {description.trim() && (
+                  <div className="rounded-2xl border border-[#E6ECF5] p-5 space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#667085]">Product Description</h4>
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-[#475467]">{description}</p>
+                  </div>
+                )}
+
+                {specs.filter((s) => s.label.trim() && s.value.trim()).length > 0 && (
+                  <div className="rounded-2xl border border-[#E6ECF5] overflow-hidden">
+                    <h4 className="border-b border-[#E6ECF5] bg-[#F8FAFC] px-5 py-3 text-xs font-bold uppercase tracking-wider text-[#667085]">
+                      Specifications &amp; Additional Details
+                    </h4>
+                    <dl className="divide-y divide-[#EEF3FA] text-xs">
+                      {specs.filter((s) => s.label.trim() && s.value.trim()).map((s, i) => (
+                        <div key={i} className="grid grid-cols-3 gap-3 px-5 py-2.5">
+                          <dt className="font-medium text-[#667085]">{s.label}</dt>
+                          <dd className="col-span-2 font-semibold text-[#101828]">{s.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Sticky Bottom Save Footer (portaled to document.body so ancestor transforms never trap fixed positioning) */}
       {typeof document !== 'undefined' &&

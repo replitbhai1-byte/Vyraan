@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import express, { type Response } from 'express';
+import { GoogleGenAI } from '@google/genai';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
@@ -67,6 +68,26 @@ export interface ProductExtendedMeta {
   crossSellProductIds: string[];
   bundleProductIds: string[];
   customBadges: string[];
+  rawPastedInfo?: string;
+  aiOrganizedAt?: string | null;
+  aiReviewNotes?: string[];
+  designColors?: string[];
+  sizeChart?: {
+    unit?: string;
+    columns: string[];
+    rows: { size: string; values: Record<string, string> }[];
+  } | null;
+  formattedSections?: {
+    overview?: string;
+    highlights?: string[];
+    detailedDescription?: string;
+    fabricAndMaterial?: string;
+    colorInfo?: string;
+    sizeInfo?: string;
+    packageContents?: string;
+    washCare?: string;
+    additionalInfo?: string;
+  } | null;
   variantExtra: Record<
     string,
     {
@@ -108,6 +129,12 @@ export const EMPTY_PRODUCT_META: ProductExtendedMeta = {
   crossSellProductIds: [],
   bundleProductIds: [],
   customBadges: [],
+  rawPastedInfo: '',
+  aiOrganizedAt: null,
+  aiReviewNotes: [],
+  designColors: [],
+  sizeChart: null,
+  formattedSections: null,
   variantExtra: {},
 };
 
@@ -166,6 +193,51 @@ async function saveProductMeta(
     customBadges: Array.isArray(meta.customBadges)
       ? meta.customBadges.map((b) => sanitizeText(b, 40)).filter(Boolean).slice(0, 10)
       : [],
+    rawPastedInfo: typeof meta.rawPastedInfo === 'string' ? meta.rawPastedInfo.slice(0, 25000) : '',
+    aiOrganizedAt: typeof meta.aiOrganizedAt === 'string' ? meta.aiOrganizedAt : null,
+    aiReviewNotes: Array.isArray(meta.aiReviewNotes)
+      ? meta.aiReviewNotes.map((n) => sanitizeText(n, 240)).filter(Boolean).slice(0, 20)
+      : [],
+    designColors: Array.isArray(meta.designColors)
+      ? meta.designColors.map((c) => sanitizeText(c, 60)).filter(Boolean).slice(0, 30)
+      : [],
+    sizeChart:
+      meta.sizeChart &&
+      Array.isArray(meta.sizeChart.columns) &&
+      Array.isArray(meta.sizeChart.rows) &&
+      meta.sizeChart.rows.length > 0
+        ? {
+            unit: sanitizeText(meta.sizeChart.unit || 'in', 16),
+            columns: meta.sizeChart.columns.map((c) => sanitizeText(c, 40)).filter(Boolean).slice(0, 12),
+            rows: meta.sizeChart.rows
+              .filter((r) => r && r.size && r.values && typeof r.values === 'object')
+              .slice(0, 24)
+              .map((r) => ({
+                size: sanitizeText(r.size, 30),
+                values: Object.fromEntries(
+                  Object.entries(r.values)
+                    .slice(0, 12)
+                    .map(([k, v]) => [sanitizeText(k, 40), sanitizeText(String(v ?? ''), 30)])
+                ),
+              })),
+          }
+        : null,
+    formattedSections:
+      meta.formattedSections && typeof meta.formattedSections === 'object'
+        ? {
+            overview: sanitizeText(meta.formattedSections.overview || '', 800),
+            highlights: Array.isArray(meta.formattedSections.highlights)
+              ? meta.formattedSections.highlights.map((h) => sanitizeText(h, 240)).filter(Boolean).slice(0, 20)
+              : [],
+            detailedDescription: sanitizeText(meta.formattedSections.detailedDescription || '', 12000),
+            fabricAndMaterial: sanitizeText(meta.formattedSections.fabricAndMaterial || '', 800),
+            colorInfo: sanitizeText(meta.formattedSections.colorInfo || '', 600),
+            sizeInfo: sanitizeText(meta.formattedSections.sizeInfo || '', 600),
+            packageContents: sanitizeText(meta.formattedSections.packageContents || '', 600),
+            washCare: sanitizeText(meta.formattedSections.washCare || '', 600),
+            additionalInfo: sanitizeText(meta.formattedSections.additionalInfo || '', 2000),
+          }
+        : null,
     canonicalUrl: meta.canonicalUrl && isSafeImageUrl(meta.canonicalUrl) ? meta.canonicalUrl : '',
     socialImageUrl: meta.socialImageUrl && isSafeImageUrl(meta.socialImageUrl) ? meta.socialImageUrl : '',
   };
@@ -467,6 +539,39 @@ const metaInputSchema = z
     crossSellProductIds: z.array(z.string()).max(24).optional(),
     bundleProductIds: z.array(z.string()).max(24).optional(),
     customBadges: z.array(z.string().max(40)).max(10).optional(),
+    rawPastedInfo: z.string().max(25000).optional(),
+    aiOrganizedAt: z.string().nullable().optional(),
+    aiReviewNotes: z.array(z.string().max(240)).max(20).optional(),
+    designColors: z.array(z.string().max(60)).max(30).optional(),
+    sizeChart: z
+      .object({
+        unit: z.string().max(16).optional(),
+        columns: z.array(z.string().max(40)).max(12),
+        rows: z
+          .array(
+            z.object({
+              size: z.string().max(30),
+              values: z.record(z.string(), z.string().max(30)),
+            })
+          )
+          .max(24),
+      })
+      .nullable()
+      .optional(),
+    formattedSections: z
+      .object({
+        overview: z.string().max(800).optional(),
+        highlights: z.array(z.string().max(240)).max(20).optional(),
+        detailedDescription: z.string().max(12000).optional(),
+        fabricAndMaterial: z.string().max(800).optional(),
+        colorInfo: z.string().max(600).optional(),
+        sizeInfo: z.string().max(600).optional(),
+        packageContents: z.string().max(600).optional(),
+        washCare: z.string().max(600).optional(),
+        additionalInfo: z.string().max(2000).optional(),
+      })
+      .nullable()
+      .optional(),
   })
   .optional();
 
@@ -1289,7 +1394,7 @@ adminCatalogRouter.post('/products/bulk', async (req: AuthRequest, res) => {
           await db.transaction(async (tx) => {
             await tx.update(orderItems).set({ productId: null }).where(eq(orderItems.productId, pid));
             await tx.execute(sql`UPDATE product_imports SET published_product_id = NULL WHERE published_product_id = ${pid}`);
-            await tx.execute(sql`DELETE FROM product_import_images WHERE product_id = ${pid}`);
+            await tx.execute(sql`DELETE FROM product_import_approvals WHERE product_id = ${pid}`);
             await tx.execute(sql`DELETE FROM product_categories WHERE product_id = ${pid}`);
             await tx.execute(sql`DELETE FROM product_images WHERE product_id = ${pid}`);
             await tx.execute(sql`DELETE FROM product_specifications WHERE product_id = ${pid}`);
@@ -1382,6 +1487,336 @@ adminCatalogRouter.post('/products/:id/stock-adjust', async (req: AuthRequest, r
     res.json({ ok: true, stock: nextStock, delta: nextStock - orig.stock });
   } catch (err) {
     sendErr(res, 500, 'Failed to adjust inventory.', err);
+  }
+});
+
+// =========================================================================
+// REAL GEMINI AI PRODUCT ORGANIZER (Meesho / Raw Copy -> Structured Catalog Data)
+// =========================================================================
+const aiOrganizeSchema = z.object({
+  rawText: z.string().trim().min(10, 'Paste at least 10 characters of product information.').max(25000),
+  currentTitle: z.string().max(200).optional().default(''),
+});
+
+adminCatalogRouter.post('/ai-organize', async (req: AuthRequest, res) => {
+  try {
+    const ipKey = `ai-organize:${req.dbUser?.uid || req.ip || 'admin'}`;
+    if (!checkRateLimit(ipKey, 25, 60 * 1000)) {
+      res.status(429).json({ error: 'Too many AI organization requests. Please wait a minute and retry.' });
+      return;
+    }
+
+    const parsed = aiOrganizeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid product text.' });
+      return;
+    }
+
+    const apiKey = (process.env['GEMINI_API_KEY'] || '').trim();
+    if (!apiKey) {
+      res.status(503).json({
+        error: 'Gemini AI is not configured on this server (missing GEMINI_API_KEY). Your pasted text is safely preserved — please retry once the key is added in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const allCats = await db.select().from(categories);
+    const allowedCats = allCats.map((c) => ({
+      id: c.id,
+      name: c.name,
+      subcategories: Array.isArray(c.subcategories) ? c.subcategories : [],
+    }));
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const systemInstruction = `You are VYRAAN's senior luxury fashion catalog editor.
+Your job is to read messy pasted product text (commonly copied from Meesho, mixed Hindi/Hinglish/English, unstructured paragraphs, repeated lines, bullet points, specifications, inline size charts) and extract ONLY factual information explicitly present in the input text.
+
+CRITICAL RULES:
+1. NEVER invent, guess, or fabricate missing facts (fabric, price, MRP, colour variants, sizes, measurements, country of origin, wash care, warranty, manufacturer, weight).
+2. If a field is missing or uncertain, return empty string "", empty array [], or null, and add a short note in "reviewNotes" telling the admin what to verify or fill manually.
+3. COLOUR SEPARATION:
+   - "purchasableColors": actual selectable product/garment colours the customer buys (e.g. "White", "Black", "Navy Blue", "Aqua Blue").
+   - "designColors": colours mentioned ONLY as part of print, embroidery, motif, or pattern (e.g. "dusty rose", "sage green" inside "floral motifs in shades of dusty rose and sage green").
+   - Never create fake colour variants.
+4. SIZES & SIZE CHART:
+   - "sizes": ONLY actual purchasable sizes explicitly listed (e.g. ["S","M","L","XL","XXL"]).
+   - "sizeChart": If measurements exist (like "S (Bust Size: 36 in, Shoulder Size: 13 in, Kurta Length Size: 32 in)"), return a clean tabular object with "unit" ("in" or "cm"), ordered "columns" (e.g. ["Bust", "Shoulder", "Kurta Length", "Waist", "Hip"]), and "rows" where each row has "size" and "values" (string array of { column, value } pairs — DO NOT drop any measurement!).
+5. SPECIFICATIONS:
+   - Include clean key-value pairs in "specs" for every factual detail found (Color, Fabric, Bottomwear Fabric, Fit/Shape, Length, Neck, Sleeve Length, Sleeve Styling, Pattern, Print or Pattern Type, Occasion, Style, Ornamentation, Stitch Type, Combo of, Net Quantity, Generic Name, Brand, Country of Origin, Weight, Manufacturer, etc.). No duplicates!
+6. FORMATTED CUSTOMER-FACING DESCRIPTION (in clean, polished English while keeping original factual meaning; if the source is in Hindi/Hinglish, translate accurately to refined English without losing any detail):
+   - "formattedSections.overview": 1–2 crisp luxury sentences summarizing the product (NO raw "Name:" / "Fabric:" dumps!).
+   - "formattedSections.highlights": 4–8 crisp bullet points of key selling attributes.
+   - "formattedSections.detailedDescription": well-structured multi-paragraph editorial description (NO repeated title, NO inline size chart dump).
+   - "formattedSections.fabricAndMaterial": clean sentence/line about fabric & material if stated.
+   - "formattedSections.colorInfo": clean sentence distinguishing garment colour from print/design colours if stated.
+   - "formattedSections.sizeInfo": brief summary of available sizes & fit if stated.
+   - "formattedSections.packageContents": what is included (e.g. "1 Kurta, 1 Pant" or "Single" if stated).
+   - "formattedSections.washCare": wash/care instructions if stated.
+   - "formattedSections.additionalInfo": manufacturer/importer/packer/weight/origin details if stated.
+7. Match "suggestedCategoryId" and "suggestedSubcategory" ONLY from the provided VYRAAN Categories list (return "" if list is empty or no match).
+8. Infer "gender" strictly from text ("men", "women", or "unisex").`;
+
+    const promptInput = `VYRAAN Existing Categories:
+${JSON.stringify(allowedCats)}
+
+Current Draft Title (optional hint): ${parsed.data.currentTitle || '(none)'}
+
+Raw Pasted Product Information:
+"""
+${parsed.data.rawText}
+"""`;
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction: systemInstruction,
+      input: promptInput,
+      generation_config: { thinking_level: 'low' },
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            brand: { type: 'string' },
+            gender: { type: 'string', enum: ['men', 'women', 'unisex'] },
+            suggestedCategoryId: { type: 'string' },
+            suggestedSubcategory: { type: 'string' },
+            productType: { type: 'string' },
+            mrp: { type: 'number' },
+            price: { type: 'number' },
+            shortDescription: { type: 'string' },
+            purchasableColors: { type: 'array', items: { type: 'string' } },
+            designColors: { type: 'array', items: { type: 'string' } },
+            sizes: { type: 'array', items: { type: 'string' } },
+            sizeChartUnit: { type: 'string' },
+            sizeChartColumns: { type: 'array', items: { type: 'string' } },
+            sizeChartRows: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  size: { type: 'string' },
+                  measurements: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        column: { type: 'string' },
+                        value: { type: 'string' },
+                      },
+                      required: ['column', 'value'],
+                    },
+                  },
+                },
+                required: ['size', 'measurements'],
+              },
+            },
+            fabric: { type: 'string' },
+            material: { type: 'string' },
+            pattern: { type: 'string' },
+            fitType: { type: 'string' },
+            sleeveType: { type: 'string' },
+            neckType: { type: 'string' },
+            occasion: { type: 'string' },
+            style: { type: 'string' },
+            design: { type: 'string' },
+            highlights: { type: 'array', items: { type: 'string' } },
+            keyFeatures: { type: 'array', items: { type: 'string' } },
+            specs: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  label: { type: 'string' },
+                  value: { type: 'string' },
+                },
+                required: ['label', 'value'],
+              },
+            },
+            packageContents: { type: 'string' },
+            washCare: { type: 'string' },
+            countryOfOrigin: { type: 'string' },
+            manufacturer: { type: 'string' },
+            manufacturerAddress: { type: 'string' },
+            weight: { type: 'string' },
+            formattedSections: {
+              type: 'object',
+              properties: {
+                overview: { type: 'string' },
+                highlights: { type: 'array', items: { type: 'string' } },
+                detailedDescription: { type: 'string' },
+                fabricAndMaterial: { type: 'string' },
+                colorInfo: { type: 'string' },
+                sizeInfo: { type: 'string' },
+                packageContents: { type: 'string' },
+                washCare: { type: 'string' },
+                additionalInfo: { type: 'string' },
+              },
+              required: ['overview', 'detailedDescription'],
+            },
+            tags: { type: 'array', items: { type: 'string' } },
+            keywords: { type: 'array', items: { type: 'string' } },
+            reviewNotes: { type: 'array', items: { type: 'string' } },
+          },
+          required: [
+            'name',
+            'gender',
+            'shortDescription',
+            'purchasableColors',
+            'designColors',
+            'sizes',
+            'highlights',
+            'specs',
+            'formattedSections',
+            'reviewNotes',
+          ],
+        },
+      },
+    });
+
+    const outText = interaction.output_text?.trim();
+    if (!outText) {
+      res.status(502).json({
+        error: 'Gemini AI returned an empty response. Your original pasted text is preserved — please retry.',
+      });
+      return;
+    }
+
+    let rawParsed: Record<string, unknown>;
+    try {
+      rawParsed = JSON.parse(outText) as Record<string, unknown>;
+    } catch {
+      res.status(502).json({
+        error: 'Could not parse AI structured response. Your original pasted text is preserved — please retry.',
+      });
+      return;
+    }
+
+    const str = (v: unknown, max = 500) => sanitizeText(String(v ?? ''), max);
+    const strArr = (v: unknown, maxItems = 30, maxLen = 200) =>
+      Array.isArray(v)
+        ? Array.from(new Set(v.map((x) => str(x, maxLen)).filter(Boolean))).slice(0, maxItems)
+        : [];
+
+    const matchedCat = allCats.find((c) => c.id === rawParsed['suggestedCategoryId']);
+
+    const scCols = strArr(rawParsed['sizeChartColumns'], 12, 40);
+    const scRowsRaw = Array.isArray(rawParsed['sizeChartRows']) ? rawParsed['sizeChartRows'] : [];
+    const scRows = scRowsRaw
+      .map((r) => {
+        const obj = r as { size?: unknown; measurements?: { column?: unknown; value?: unknown }[] };
+        const sizeLabel = str(obj?.size, 30);
+        if (!sizeLabel || !Array.isArray(obj?.measurements)) return null;
+        const values: Record<string, string> = {};
+        for (const m of obj.measurements) {
+          const col = str(m?.column, 40);
+          const val = str(m?.value, 30);
+          if (col && val) {
+            values[col] = val;
+            if (!scCols.includes(col)) scCols.push(col);
+          }
+        }
+        return Object.keys(values).length > 0 ? { size: sizeLabel, values } : null;
+      })
+      .filter((x): x is { size: string; values: Record<string, string> } => Boolean(x));
+
+    const sizeChart =
+      scRows.length > 0 && scCols.length > 0
+        ? {
+            unit: str(rawParsed['sizeChartUnit'] || 'in', 16),
+            columns: scCols,
+            rows: scRows,
+          }
+        : null;
+
+    const rawSpecs = Array.isArray(rawParsed['specs']) ? rawParsed['specs'] : [];
+    const seenSpecLabels = new Set<string>();
+    const specs: { label: string; value: string }[] = [];
+    for (const item of rawSpecs) {
+      const s = item as { label?: unknown; value?: unknown };
+      const label = str(s?.label, 120);
+      const value = str(s?.value, 400);
+      if (!label || !value) continue;
+      const key = label.toLowerCase();
+      if (seenSpecLabels.has(key)) continue;
+      seenSpecLabels.add(key);
+      specs.push({ label, value });
+    }
+
+    const fsRaw = (rawParsed['formattedSections'] || {}) as Record<string, unknown>;
+    const mrpNum = Number(rawParsed['mrp']);
+    const priceNum = Number(rawParsed['price']);
+    const genderVal = rawParsed['gender'];
+
+    const result = {
+      name: str(rawParsed['name'], 180),
+      brand: str(rawParsed['brand'], 120),
+      gender: (genderVal === 'men' || genderVal === 'women' || genderVal === 'unisex' ? genderVal : 'unisex') as 'men' | 'women' | 'unisex',
+      suggestedCategoryId: matchedCat?.id || '',
+      suggestedCategoryName: matchedCat?.name || '',
+      suggestedSubcategory: str(rawParsed['suggestedSubcategory'], 100),
+      productType: str(rawParsed['productType'], 80),
+      mrp: Number.isFinite(mrpNum) && mrpNum > 0 ? Math.round(mrpNum) : null,
+      price: Number.isFinite(priceNum) && priceNum > 0 ? Math.round(priceNum) : null,
+      shortDescription: str(rawParsed['shortDescription'], 600),
+      purchasableColors: strArr(rawParsed['purchasableColors'], 30, 50),
+      designColors: strArr(rawParsed['designColors'], 30, 50),
+      sizes: strArr(rawParsed['sizes'], 24, 30),
+      sizeChart,
+      fabric: str(rawParsed['fabric'], 160),
+      material: str(rawParsed['material'] || rawParsed['fabric'], 160),
+      pattern: str(rawParsed['pattern'], 120),
+      fitType: str(rawParsed['fitType'], 120),
+      sleeveType: str(rawParsed['sleeveType'], 120),
+      neckType: str(rawParsed['neckType'], 120),
+      occasion: str(rawParsed['occasion'], 120),
+      style: str(rawParsed['style'], 120),
+      design: str(rawParsed['design'], 160),
+      highlights: strArr(rawParsed['highlights'], 20, 240),
+      keyFeatures: strArr(rawParsed['keyFeatures'], 20, 240),
+      specs,
+      packageContents: str(rawParsed['packageContents'], 600),
+      washCare: str(rawParsed['washCare'], 600),
+      countryOfOrigin: str(rawParsed['countryOfOrigin'], 80),
+      manufacturer: str(rawParsed['manufacturer'], 180),
+      manufacturerAddress: str(rawParsed['manufacturerAddress'], 400),
+      weight: str(rawParsed['weight'], 60),
+      formattedSections: {
+        overview: str(fsRaw['overview'], 800),
+        highlights: strArr(fsRaw['highlights'], 20, 240),
+        detailedDescription: str(fsRaw['detailedDescription'], 12000),
+        fabricAndMaterial: str(fsRaw['fabricAndMaterial'], 800),
+        colorInfo: str(fsRaw['colorInfo'], 600),
+        sizeInfo: str(fsRaw['sizeInfo'], 600),
+        packageContents: str(fsRaw['packageContents'], 600),
+        washCare: str(fsRaw['washCare'], 600),
+        additionalInfo: str(fsRaw['additionalInfo'], 2000),
+      },
+      tags: strArr(rawParsed['tags'], 20, 60),
+      keywords: strArr(rawParsed['keywords'], 24, 80),
+      reviewNotes: strArr(rawParsed['reviewNotes'], 20, 240),
+      organizedAt: new Date().toISOString(),
+    };
+
+    res.json({ ok: true, organized: result });
+  } catch (err) {
+    const status = typeof (err as { status?: unknown })?.status === 'number' ? (err as { status: number }).status : 500;
+    const rawMsg = err instanceof Error ? err.message : 'AI organization failed.';
+    if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(rawMsg)) {
+      res.status(429).json({ error: 'Gemini AI rate limit/quota reached. Wait briefly or check your key quota. Your pasted text is preserved.' });
+      return;
+    }
+    if (status === 400 || status === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(rawMsg)) {
+      res.status(502).json({ error: 'Gemini API key error. Please check your GEMINI_API_KEY in Settings > Secrets. Your pasted text is preserved.' });
+      return;
+    }
+    sendErr(res, 502, `AI organization failed: ${rawMsg}. Your original pasted text is preserved — please retry.`, err);
   }
 });
 

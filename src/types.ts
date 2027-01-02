@@ -107,6 +107,23 @@ export interface Product {
   priceDrop?: boolean;
   clearance?: boolean;
   gender?: ProductGender;
+  designColors?: string[];
+  sizeChart?: {
+    unit?: string;
+    columns: string[];
+    rows: { size: string; values: Record<string, string> }[];
+  } | null;
+  formattedSections?: {
+    overview?: string;
+    highlights?: string[];
+    detailedDescription?: string;
+    fabricAndMaterial?: string;
+    colorInfo?: string;
+    sizeInfo?: string;
+    packageContents?: string;
+    washCare?: string;
+    additionalInfo?: string;
+  } | null;
   createdAt: string;
 }
 

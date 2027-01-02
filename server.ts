@@ -3899,7 +3899,7 @@ app.delete('/api/admin/products/:id', requireAdmin, async (req: AuthRequest, res
     await db.transaction(async (tx) => {
       await tx.update(orderItems).set({ productId: null }).where(eq(orderItems.productId, id));
       await tx.execute(sql`UPDATE product_imports SET published_product_id = NULL WHERE published_product_id = ${id}`);
-      await tx.execute(sql`DELETE FROM product_import_images WHERE product_id = ${id}`);
+      await tx.execute(sql`DELETE FROM product_import_approvals WHERE product_id = ${id}`);
       await tx.execute(sql`DELETE FROM product_categories WHERE product_id = ${id}`);
       await tx.execute(sql`DELETE FROM product_images WHERE product_id = ${id}`);
       await tx.execute(sql`DELETE FROM product_specifications WHERE product_id = ${id}`);
@@ -4606,14 +4606,17 @@ app.post('/api/admin/notifications/clear', requireAdmin, async (req: AuthRequest
 app.post('/api/admin/clean-slate', requireAdmin, async (req: AuthRequest, res) => {
   try {
     const schema = z.object({
-      confirm: z.literal('RESET'),
+      confirm: z.enum(['RESET', 'RESET ALL']),
       orders: z.boolean().optional().default(true),
       banners: z.boolean().optional().default(true),
       suppliers: z.boolean().optional().default(true),
+      coupons: z.boolean().optional().default(true),
       support: z.boolean().optional().default(true),
       notificationsAndLogs: z.boolean().optional().default(true),
       imports: z.boolean().optional().default(true),
       catalog: z.boolean().optional().default(false),
+      auditLogs: z.boolean().optional().default(false),
+      resetDashboardFilters: z.boolean().optional().default(true),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -4626,6 +4629,7 @@ app.post('/api/admin/clean-slate', requireAdmin, async (req: AuthRequest, res) =
       if (opts.orders) {
         await tx.execute(sql`DELETE FROM payment_audit_logs`);
         await tx.execute(sql`DELETE FROM upi_transactions`);
+        await tx.execute(sql`DELETE FROM complaints WHERE order_id IS NOT NULL`);
         await tx.delete(orderItems);
         await tx.delete(orders);
         await tx.execute(sql`DELETE FROM reward_transactions`);
@@ -4638,6 +4642,10 @@ app.post('/api/admin/clean-slate', requireAdmin, async (req: AuthRequest, res) =
       if (opts.suppliers) {
         await tx.delete(suppliers);
         summary.suppliers = true;
+      }
+      if (opts.coupons) {
+        await tx.execute(sql`DELETE FROM coupons`);
+        summary.coupons = true;
       }
       if (opts.support) {
         await tx.delete(complaints);
@@ -4662,7 +4670,7 @@ app.post('/api/admin/clean-slate', requireAdmin, async (req: AuthRequest, res) =
       if (opts.catalog) {
         await tx.execute(sql`UPDATE order_items SET product_id = NULL WHERE product_id IS NOT NULL`);
         await tx.execute(sql`UPDATE product_imports SET published_product_id = NULL WHERE published_product_id IS NOT NULL`);
-        await tx.execute(sql`DELETE FROM product_import_images WHERE product_id IS NOT NULL`);
+        await tx.execute(sql`DELETE FROM product_import_approvals WHERE product_id IS NOT NULL`);
         await tx.execute(sql`DELETE FROM product_categories`);
         await tx.execute(sql`DELETE FROM product_images`);
         await tx.execute(sql`DELETE FROM product_specifications`);
@@ -4677,6 +4685,31 @@ app.post('/api/admin/clean-slate', requireAdmin, async (req: AuthRequest, res) =
         await tx.delete(categories);
         await tx.delete(brands);
         summary.catalog = true;
+      }
+      if (opts.auditLogs) {
+        await tx.delete(auditLogs);
+        summary.auditLogs = true;
+      }
+      if (opts.resetDashboardFilters) {
+        const [wsRow] = await tx
+          .select()
+          .from(siteSettings)
+          .where(eq(siteSettings.key, 'website'))
+          .limit(1);
+        const existingWs = (wsRow?.value && typeof wsRow.value === 'object' ? wsRow.value : {}) as Record<string, unknown>;
+        const nextWs = {
+          ...existingWs,
+          dashboardDisplayZero: false,
+          dashboardReportingStartAt: null,
+        };
+        await tx
+          .insert(siteSettings)
+          .values({ key: 'website', value: nextWs, updatedAt: new Date() })
+          .onConflictDoUpdate({
+            target: siteSettings.key,
+            set: { value: nextWs, updatedAt: new Date() },
+          });
+        summary.resetDashboardFilters = true;
       }
     });
     await recordAudit(req.dbUser!.uid, 'CLEAN_SLATE_RESET', 'system', 'clean-slate', summary);

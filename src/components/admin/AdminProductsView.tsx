@@ -1099,7 +1099,7 @@ export function AdminProducts({
             await loadCatalog();
             onRefresh?.();
           } catch (err) {
-            onNotify(err instanceof Error ? err.message : 'Failed to delete product.');
+            onNotify(err instanceof Error ? err.message : 'Failed to delete product.', 'error');
             await loadCatalog();
           }
         }}
